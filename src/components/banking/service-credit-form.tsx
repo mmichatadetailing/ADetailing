@@ -33,7 +33,6 @@ export function ServiceCreditForm({ tx, historical, onClose, onSubmit }: {
   return <Modal open onClose={() => { if (!sending.current) onClose(); }} title="Déclarer une prestation"
     description={formatMoney(tx.amount_cents) + " · reçu le " + formatDate(tx.settled_at!)}>
     <form onSubmit={submit} className="grid gap-4">
-      <p className="text-sm text-zinc-600">Le logiciel recherche d’abord un règlement ou un dossier existant. Sinon, il crée une prestation terminée, déjà encaissée au montant et à la date du crédit.</p>
       {historical && <p className="rounded-xl border border-line p-3 text-sm">Ce crédit appartient à l’historique. Ne le déclarez pas s’il est déjà compris dans une saisie groupée.</p>}
       <Field label="Intitulé de la prestation"><Input required minLength={2} maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></Field>
       <Field label="Client"><Select value={choice} onChange={e => setChoice(e.target.value)}>

@@ -18,7 +18,7 @@ it("affiche le vrai solde, le disponible et la date de consultation à Paris", (
   expect(html).toContain(formatMoney(123023));
   expect(html).toContain("2 comptes Qonto EUR");
   expect(html).toContain("10:00");
-  expect(html).toContain("Indépendant de la période");
+  expect(html).toContain("Trésorerie actuelle");
   expect(html).toContain("Actualiser la trésorerie Qonto");
 });
 it("affiche un vrai solde nul ou négatif, sans les confondre avec une absence de données", () => {

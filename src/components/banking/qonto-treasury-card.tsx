@@ -27,10 +27,9 @@ export function QontoTreasuryDisplay({ feed, loading, error, demo, onRefresh }: 
         <p className="mt-2 text-[10px] font-semibold text-zinc-500">{error ? "Dernier solde connu" : "Actualisé"} le {refreshDate.format(new Date(ready.fetchedAt))}</p>
       </> : <p className="mt-1 text-[11px] leading-5 text-zinc-600" role={loading ? "status" : undefined}>{message}</p>}
       {error && <p role="alert" className="mt-2 text-[11px] leading-5 text-amber-800">{error}{ready ? " Le montant affiché peut avoir changé." : ""}</p>}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
-        <span className="text-[10px] text-zinc-500">Indépendant de la période</span>
-        {!demo && <button type="button" disabled={loading} onClick={onRefresh} aria-label="Actualiser la trésorerie Qonto" className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50"><RefreshCw aria-hidden="true" className={`size-3 ${loading ? "animate-spin" : ""}`} /> Actualiser</button>}
-      </div>
+      {!demo && <div className="mt-2 flex justify-end">
+        <button type="button" disabled={loading} onClick={onRefresh} aria-label="Actualiser la trésorerie Qonto" className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50"><RefreshCw aria-hidden="true" className={`size-3 ${loading ? "animate-spin" : ""}`} /> Actualiser</button>
+      </div>}
       {!demo && (feed?.state === "not_connected" || feed?.state === "paused") && <Link className="focus-ring mt-1 inline-block rounded-lg py-1 text-xs font-semibold text-emerald-800 hover:underline" href="/banque#connexion">{feed.state === "paused" ? "Réactiver Qonto" : "Connecter Qonto"}</Link>}
     </CardContent>
   </Card>;

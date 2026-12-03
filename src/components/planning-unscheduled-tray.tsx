@@ -37,7 +37,6 @@ export const PlanningUnscheduledTray = forwardRef<HTMLElement, {
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800"><CalendarPlus2 className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span id="planning-unscheduled-title" className="block truncate text-sm font-extrabold text-slate-900">{title}</span>
-          <span className="block truncate text-[11px] text-slate-600">{expanded ? (canDrag ? "Glissez une carte vers la timeline ou ouvrez sa fiche." : "Ouvrez une fiche pour compléter sa planification.") : "Le calendrier conserve toute sa largeur."}</span>
         </span>
         <span className="shrink-0 rounded-full border border-amber-200 bg-surface px-2.5 py-1 text-xs font-extrabold text-amber-800">{interventions.length}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-slate-500 transition-transform", expanded && "rotate-180")} />

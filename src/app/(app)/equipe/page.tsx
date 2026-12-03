@@ -171,9 +171,7 @@ export default function TeamPage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Accès & collaboration"
         title="Équipe"
-        description="Ajoutez d’abord les personnes à votre équipe pour les planifier immédiatement. Leur accès à l’application peut être envoyé plus tard."
         actions={canManage ? <Button onClick={openAddMember}><Plus className="size-4" /> Ajouter un membre</Button> : undefined}
       />
 
@@ -195,7 +193,7 @@ export default function TeamPage() {
       {pendingInvitations.length > 0 && (
         <Card>
           <CardHeader>
-            <div><h2 className="flex items-center gap-2 font-bold"><Link2 className="size-4 text-violet-500" /> Invitations en attente</h2><p className="mt-1 text-xs text-zinc-500">Chaque lien est personnel, lié à l’adresse e-mail et valable sept jours.</p></div>
+            <div><h2 className="flex items-center gap-2 font-bold"><Link2 className="size-4 text-violet-500" /> Invitations en attente</h2></div>
           </CardHeader>
           <CardContent className="grid gap-2">
             {pendingInvitations.map((invitation) => (
@@ -231,7 +229,7 @@ export default function TeamPage() {
                       {pendingAccount && <Badge variant="blue">Compte à activer</Badge>}
                       {!member.active && <Badge variant="red">Inactif</Badge>}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-600">{member.email || (pendingAccount ? "Adresse e-mail à renseigner lors de l’invitation" : "Aucune adresse e-mail")}</p>
+                    <p className="mt-1 text-xs text-zinc-600">{member.email || (pendingAccount ? "E-mail non renseigné" : "Aucune adresse e-mail")}</p>
                   </div>
                   {canManage && member.id !== workspace?.userId && <div className="flex shrink-0 flex-col items-end gap-2">{pendingAccount && member.active && <Button size="sm" variant="secondary" onClick={() => openInvitation(member.id)}><MailPlus className="size-3.5" /> Inviter</Button>}<button disabled={busy === member.id} onClick={() => void updateMember(member.id, { active: !member.active })} className="text-[10px] font-semibold text-zinc-500 hover:text-brand-600 disabled:opacity-50">{member.active ? "Désactiver" : "Réactiver"}</button></div>}
                 </div>
@@ -247,7 +245,7 @@ export default function TeamPage() {
                         </Select>
                       </Field>
                     ) : <div />}
-                    <Field label="Disponibilité hebdo. (h)" hint="Utilisée pour calculer la charge.">
+                    <Field label="Disponibilité hebdo. (h)">
                       <div className="flex gap-2">
                         <Input
                           aria-label={`Heures disponibles de ${member.firstName} ${member.lastName}`}
@@ -276,23 +274,23 @@ export default function TeamPage() {
         })}
       </section>
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Ajouter un membre à l’équipe" description="Cette personne sera immédiatement disponible dans les prestations et le planning, même sans compte de connexion.">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Ajouter un membre à l’équipe">
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Prénom"><Input autoFocus autoComplete="given-name" value={form.firstName} onChange={(event) => setForm((state) => ({ ...state, firstName: event.target.value }))} /></Field>
             <Field label="Nom"><Input autoComplete="family-name" value={form.lastName} onChange={(event) => setForm((state) => ({ ...state, lastName: event.target.value }))} /></Field>
           </div>
-          <Field label="E-mail (facultatif)" hint="Vous pourrez le renseigner ou le corriger au moment de l’invitation."><Input type="email" value={form.email} onChange={(event) => setForm((state) => ({ ...state, email: event.target.value }))} /></Field>
+          <Field label="E-mail (facultatif)"><Input type="email" value={form.email} onChange={(event) => setForm((state) => ({ ...state, email: event.target.value }))} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Rôle"><Select value={form.role} onChange={(event) => setForm((state) => ({ ...state, role: event.target.value as "employee" | "partner" }))}><option value="employee">Collaborateur</option><option value="partner">Associé</option></Select></Field>
             <Field label="Capacité hebdo. (h)"><Input min="1" max="80" step="0.5" type="number" value={form.weeklyHours} onChange={(event) => setForm((state) => ({ ...state, weeklyHours: Number(event.target.value) }))} /></Field>
           </div>
-          <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-xs leading-5 text-sky-800"><strong>Aucun accès n’est envoyé maintenant.</strong> Vous pourrez déjà affecter cette personne, puis l’inviter depuis sa fiche quand vous serez prêt.</div>
+          <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-xs leading-5 text-sky-800"><strong>Aucun accès n’est envoyé maintenant.</strong></div>
           <Button onClick={() => void addMember()} disabled={busy === "add"}><UserRoundPlus className="size-4" /> {busy === "add" ? "Ajout…" : "Ajouter et rendre disponible"}</Button>
         </div>
       </Modal>
 
-      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Donner accès à l’application" description="Le compte sera rattaché au membre existant : ses prestations, ses heures et son planning seront conservés.">
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Donner accès à l’application">
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Prénom"><Input autoFocus autoComplete="given-name" value={form.firstName} onChange={(event) => setForm((state) => ({ ...state, firstName: event.target.value }))} /></Field>

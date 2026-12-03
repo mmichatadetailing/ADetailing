@@ -69,10 +69,7 @@ export function DashboardCharts({
         <CardHeader className="flex-col gap-4 sm:flex-row">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-full tone-icon" data-tone="blue"><Target className="size-[18px]" /></span>
-            <div>
-              <h2 className="font-bold">Objectif & encaissements</h2>
-              <p className="mt-1 text-xs text-zinc-500">Exercice {year} · encaissements des prestations, des entretiens et du registre historique, comptés une seule fois.</p>
-            </div>
+            <h2 className="font-bold">Objectif & encaissements</h2>
           </div>
           <Badge>{periodLabel}</Badge>
         </CardHeader>
@@ -85,7 +82,6 @@ export function DashboardCharts({
             <div className="sm:border-l sm:border-line sm:pl-4">
               <p className="text-[10px] font-bold tracking-[.12em] text-zinc-600 uppercase">{isAnnualView ? "Objectif annuel" : "Objectif du mois"}</p>
               <p className="tone-text mt-1 text-xl font-semibold tracking-tight" data-tone="blue">{formatMoney(periodObjective)}</p>
-              {isAnnualView && <p className="mt-1 text-[10px] text-zinc-500">Somme des 12 objectifs mensuels</p>}
             </div>
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-4 text-[11px] font-semibold text-zinc-500">
@@ -95,7 +91,7 @@ export function DashboardCharts({
           <div className="overflow-x-auto pb-2">
             <div className="h-[285px] min-w-0">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={revenue} margin={{ top: 12, right: 8, left: 4, bottom: 0 }}>
+                <ComposedChart title={`Encaissements et objectifs mensuels · ${year}`} data={revenue} margin={{ top: 12, right: 8, left: 4, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dashboardRevenueBar" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="var(--chart-green-top)" />
@@ -128,7 +124,6 @@ export function DashboardCharts({
             <span className="grid size-10 shrink-0 place-items-center rounded-full tone-icon" data-tone="emerald"><WalletCards className="size-[18px]" /></span>
             <div>
               <h2 className="font-bold">Encaissements & charges</h2>
-              <p className="mt-1 text-xs text-zinc-500">Ce graphique compare les encaissements aux charges prévues à leur échéance. Il ne représente pas le résultat enregistré.</p>
             </div>
           </div>
           <Badge variant={annualCashFlow >= 0 ? "green" : "red"}>{annualCashFlow >= 0 ? "Positif" : "Négatif"}</Badge>

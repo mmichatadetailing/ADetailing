@@ -50,7 +50,8 @@ test("la trésorerie complète la grille sans inventer de solde ni appeler Qonto
   const period = page.locator("select").first();
   const previousYear = await period.locator("option").last().getAttribute("value");
   await period.selectOption(previousYear!);
-  await expect(treasury).toContainText("Indépendant de la période");
+  await expect(treasury).toContainText("Disponible en mode connecté");
+  await expect(treasury).not.toContainText("€");
   await expect(page.getByRole("region", { name: "Indicateurs de la période" }).locator(".brand-kpi, .finance-metric")).toHaveCount(8);
   expect(requests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

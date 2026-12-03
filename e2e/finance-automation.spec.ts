@@ -106,7 +106,7 @@ test("le résultat suit la période sans boîte de validation Qonto, sur ordinat
   await expect(page.getByRole("button", {name:/valider l’intégration|rapprocher/i})).toHaveCount(0);
   await page.goto("/banque");
   await expect(page.getByRole("heading", {name:"Journal bancaire"})).toBeVisible();
-  await expect(page.getByText("Le journal bancaire est disponible en mode connecté.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Aucun compte bancaire en démonstration" })).toBeVisible();
   expect(bankCalls).toEqual([]);
 });
 

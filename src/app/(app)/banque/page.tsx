@@ -51,7 +51,7 @@ function ConnectForm({ onConnected, onCancel }: { onConnected: () => Promise<voi
     } catch (error) { toast.error(error instanceof Error ? error.message : "Connexion impossible."); }
     finally { setBusy(false); }
   };
-  return <form onSubmit={submit} className="grid gap-4"><p className="rounded-xl bg-sky-50 p-4 text-xs leading-6 text-sky-900">Récupérez ces identifiants dans Qonto → Paramètres → Intégrations et Avantages → Clé API. Il ne s’agit pas de votre adresse e-mail ni de votre mot de passe. Le logiciel ne déclenchera aucun virement.</p><Field label="Identifiant API Qonto"><Input required autoComplete="off" value={login} onChange={(event) => setLogin(event.target.value)} /></Field><Field label="Clé secrète API Qonto"><Input required type="password" autoComplete="new-password" value={secret} onChange={(event) => setSecret(event.target.value)} /></Field><Field label="Importer les transactions depuis" hint="L’historique est importé pour consultation. Les nouvelles opérations sont intégrées automatiquement."><Input required type="date" value={since} onChange={(event) => setSince(event.target.value)} /></Field><div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Link2 className="size-4" />} {busy ? "Vérification…" : "Connecter Qonto"}</Button></div></form>;
+  return <form onSubmit={submit} className="grid gap-4"><p className="rounded-xl bg-sky-50 p-4 text-xs leading-6 text-sky-900">Clé API : Qonto → Paramètres → Intégrations et Avantages.</p><Field label="Identifiant API Qonto"><Input required autoComplete="off" value={login} onChange={(event) => setLogin(event.target.value)} /></Field><Field label="Clé secrète API Qonto"><Input required type="password" autoComplete="new-password" value={secret} onChange={(event) => setSecret(event.target.value)} /></Field><Field label="Importer les transactions depuis"><Input required type="date" value={since} onChange={(event) => setSince(event.target.value)} /></Field><div className="flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={onCancel}>Annuler</Button><Button type="submit" disabled={busy}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <Link2 className="size-4" />} {busy ? "Vérification…" : "Connecter Qonto"}</Button></div></form>;
 }
 
 export default function BankPage() {
@@ -127,11 +127,11 @@ function BankWorkspacePage() {
   };
   const connection = data?.connection;
   return <div className="space-y-6">
-    <PageHeader eyebrow="Banque · Qonto" title="Journal bancaire" description="Suivez les entrées et les sorties. Un justificatif ou un payeur identifié permet de reconnaître une prestation ; vous pouvez aussi la déclarer depuis un crédit."
+    <PageHeader title="Journal bancaire"
       actions={allowed && <Link href="/finances" className="focus-ring inline-flex min-h-11 items-center rounded-xl border border-line bg-surface px-4 text-sm font-semibold hover:underline">Voir les finances</Link>} />
     {!allowed ? <Card><CardContent className="flex items-start gap-4 p-5 sm:p-6">
       <span data-tone="teal" className="tone-icon grid size-10 shrink-0 place-items-center rounded-xl"><Banknote className="size-5" /></span>
-      {mode === "demo" ? <div><h2 className="font-bold">Aucun compte bancaire en démonstration</h2><p className="mt-1 text-sm text-zinc-600">Le journal bancaire est disponible en mode connecté.</p><p className="mt-2 text-sm text-zinc-600">Une fois Qonto relié à l’entreprise, les mouvements importés indiquent la charge ou le paiement correspondant.</p>
+      {mode === "demo" ? <div><h2 className="font-bold">Aucun compte bancaire en démonstration</h2>
         <Link href="/finances" className="focus-ring mt-2 inline-flex min-h-11 items-center rounded-lg text-sm font-semibold hover:underline">Consulter les finances de démonstration</Link></div>
       : <div><h2 className="font-bold">Journal réservé à la gestion</h2><p className="mt-1 text-sm text-zinc-600">Accès réservé aux associés et administrateurs.</p></div>}
     </CardContent></Card> : <>
@@ -144,8 +144,8 @@ function BankWorkspacePage() {
           <FinanceState {...connectionState(connection, data.configured, data.cronConfigured)} />
         </div>
         <p className="flex items-start gap-2 text-sm text-zinc-600"><Clock3 className="mt-0.5 size-4 shrink-0" />{connection?.last_synced_at ? "Dernière synchronisation : " + formatDate(connection.last_synced_at, {day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "Aucune synchronisation terminée."}</p>
-        {!data.configured && <p role="alert" className="text-sm text-amber-700">La clé de chiffrement serveur est nécessaire pour connecter Qonto.</p>}
-        {!data.cronConfigured && <p role="alert" className="text-sm text-amber-700">La tâche planifiée n’est pas configurée. La synchronisation quotidienne est inactive.</p>}
+        {!data.configured && <p role="alert" className="text-sm text-amber-700">Connexion bancaire indisponible. Contactez l’administrateur.</p>}
+        {!data.cronConfigured && <p role="alert" className="text-sm text-amber-700">Synchronisation quotidienne inactive.</p>}
         {connection?.last_error && <p role="alert" className="break-words text-sm text-red-600">{connection.last_error}</p>}
         {!connection?.connected ? <Button disabled={busy || !data.configured} onClick={() => setConnecting(true)}><Link2 className="size-4" />Connecter Qonto</Button> :
           <><button type="button" aria-expanded={showSettings} aria-controls="qonto-settings" className="focus-ring flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-brand-700 hover:underline" onClick={() => setShowSettings(!showSettings)}><Settings2 className="size-4" />Réglages de connexion</button>
@@ -156,10 +156,10 @@ function BankWorkspacePage() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDisconnecting(true)}><Unplug className="size-4" />Déconnecter</Button>
           </div></div></>}
         </CardContent></Card></section>}
-      {data && <Card><CardHeader className="flex-wrap"><div><h2 className="font-bold">Mouvements bancaires</h2><p className="mt-1 text-sm text-zinc-500">Chaque ligne indique si le mouvement a alimenté une charge, un encaissement ou seulement le journal.</p></div><Badge>{data.total} mouvement(s)</Badge></CardHeader><CardContent className="space-y-3">
+      {data && <Card><CardHeader className="flex-wrap"><div><h2 className="font-bold">Mouvements bancaires</h2></div><Badge>{data.total} mouvement(s)</Badge></CardHeader><CardContent className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3"><div role="group" aria-label="Filtrer par sens" data-tone="teal" className="finance-nav">{([["all","Tous"],["credit","Entrées"],["debit","Sorties"]] as const).map(([id,label]) => <button key={id} type="button" className="focus-ring" aria-pressed={id === filter} onClick={() => { setFilter(id); setPage(0); }}>{label}</button>)}</div>
           <Input type="search" className="w-full sm:max-w-xs" aria-label="Rechercher une transaction" placeholder="Fournisseur, client, référence…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} /></div>
-        {data.transactions.length === 0 && <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-zinc-500">{query || filter !== "all" ? <><p>Aucun mouvement ne correspond aux filtres.</p><Button variant="ghost" size="sm" onClick={() => { setQuery(""); setFilter("all"); setPage(0); }}>Effacer les filtres</Button></> : connection?.connected ? "Aucun mouvement importé sur la période d’historique." : "Les mouvements apparaîtront ici après la connexion et la première synchronisation."}</div>}
+        {data.transactions.length === 0 && <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-zinc-500">{query || filter !== "all" ? <><p>Aucun mouvement ne correspond aux filtres.</p><Button variant="ghost" size="sm" onClick={() => { setQuery(""); setFilter("all"); setPage(0); }}>Effacer les filtres</Button></> : connection?.connected ? "Aucun mouvement importé sur la période d’historique." : "Aucun mouvement bancaire."}</div>}
         {data.transactions.length > 0 && <JournalEntries transactions={data.transactions} postingFrom={connection?.posting_from} onDeclare={setCredit} />}
         {data.total > 50 && <div className="flex items-center justify-between gap-2 text-xs"><Button size="sm" variant="secondary" disabled={!page} onClick={() => setPage(page - 1)}>Précédent</Button>Page {page + 1} / {Math.ceil(data.total / 50)}<Button size="sm" variant="secondary" disabled={(page + 1)*50 >= data.total} onClick={() => setPage(page + 1)}>Suivant</Button></div>}
       </CardContent></Card>}
@@ -172,7 +172,7 @@ function BankWorkspacePage() {
         await Promise.all([load(), refresh()]);
         if (result.interventionId) router.push("/prestations?intervention=" + encodeURIComponent(result.interventionId));
       }} />}
-    <Modal open={connecting} onClose={() => setConnecting(false)} title="Connexion Qonto" description="Vos identifiants sont chiffrés côté serveur.">{connecting && <ConnectForm onCancel={() => setConnecting(false)} onConnected={async () => { setConnecting(false); await load(); await sync(); }} />}</Modal>
+    <Modal open={connecting} onClose={() => setConnecting(false)} title="Connexion Qonto">{connecting && <ConnectForm onCancel={() => setConnecting(false)} onConnected={async () => { setConnecting(false); await load(); await sync(); }} />}</Modal>
     <Modal open={disconnecting} onClose={() => setDisconnecting(false)} title="Déconnecter Qonto ?"><p className="text-sm text-zinc-600">Les identifiants seront effacés. L’historique et les écritures seront conservés.</p><div className="mt-4 flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setDisconnecting(false)}>Annuler</Button><Button variant="danger" disabled={busy} onClick={() => void changeConnection({action:"disconnect"})}>Déconnecter</Button></div></Modal>
   </div>;
 }

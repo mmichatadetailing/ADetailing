@@ -30,7 +30,7 @@ export function PlanningDatePicker({ selectedDate, onSelect, onClose }: { select
   };
 
   return (
-    <Modal open onClose={onClose} title="Aller à une date" description="Choisissez directement le jour à afficher." className="sm:max-w-md">
+    <Modal open onClose={onClose} title="Aller à une date" className="sm:max-w-md">
       <div className="flex items-center justify-between gap-3">
         <Button size="icon" variant="ghost" aria-label="Mois précédent" onClick={() => moveMonth(-1)}><ChevronLeft className="size-4" /></Button>
         <p className="text-sm font-extrabold capitalize text-zinc-900">{new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(month)}</p>

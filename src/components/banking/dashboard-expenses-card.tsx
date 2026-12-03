@@ -45,7 +45,7 @@ export function DashboardExpensesCard({ expenses, months, label }: { expenses: E
       </span>
       <span className="mt-auto inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[var(--tone-color)] group-hover:underline">Voir le détail<ChevronRight aria-hidden="true" className="size-3.5" /></span>
     </button>
-    {detail !== null && <Modal open onClose={() => setDetail(null)} title="Détail des charges" description={label + " · Toutes les dépenses TTC du registre interne."} className="sm:max-w-2xl">
+    {detail !== null && <Modal open onClose={() => setDetail(null)} title="Détail des charges" description={label} className="sm:max-w-2xl">
       <div className="space-y-4">
         <div role="group" aria-label="Afficher les dépenses" className="finance-nav">
           {(["paid", "outstanding"] as const).map((section) => <button key={section} type="button" data-tone={section === "paid" ? "emerald" : "amber"}
@@ -53,9 +53,6 @@ export function DashboardExpensesCard({ expenses, months, label }: { expenses: E
             {sections[section]} · {formatMoney(summary[section].total)}
           </button>)}
         </div>
-        <p className="text-sm text-zinc-600">{selected === "paid"
-          ? "Règlements effectués pendant la période, en espèces ou par tout autre moyen de paiement."
-          : "Échéances de la période sans règlement confirmé à ce jour. Un prélèvement prévu ne vaut pas paiement."}</p>
         {lines.length ? <>
           <p className="text-xs font-semibold text-zinc-500">{lines.length} {lines.length === 1 ? "dépense" : "dépenses"}</p>
           <ul aria-label={sections[selected]} className="divide-y divide-line rounded-xl border border-line">
