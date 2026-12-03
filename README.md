@@ -21,6 +21,7 @@ npm run dev           # développement
 npm run lint          # ESLint
 npm run typecheck     # TypeScript strict
 npm run test          # tests unitaires et d’intégration
+npm run test:delivery # contrôles de fusion et de migrations automatiques
 npm run test:e2e      # parcours Playwright desktop/mobile
 npm run build         # build de production
 npm run verify        # lint + typecheck + tests + build
@@ -51,14 +52,15 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 ## Base Supabase
 
-Avec la CLI Supabase :
+En production, suivre le [guide de publication automatique](docs/PUBLICATION.md). Les changements d’interface ne touchent pas la base. Pour vérifier manuellement ce qui reste à appliquer, sans rien écrire :
 
 ```bash
 supabase link --project-ref <project-ref>
-supabase db push
+supabase migration list --linked
+supabase db push --linked --dry-run
 ```
 
-Les migrations créent les tables métier, les index, les buckets privés, les politiques RLS, les triggers d’audit et le provisionnement sécurisé des nouveaux comptes. Les rôles initiaux sont `admin`, `partner` et `employee` ; seuls les administrateurs et associés gèrent l’équipe.
+Pour une base neuve, examiner séparément les migrations initiales : elles créent les tables métier, les index, les buckets privés, les politiques RLS, les triggers d’audit et le provisionnement des nouveaux comptes. Les rôles initiaux sont `admin`, `partner` et `employee` ; seuls les administrateurs et associés gèrent l’équipe.
 
 Une fois les variables Supabase renseignées et les migrations appliquées :
 
