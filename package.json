@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:delivery": "node --test scripts/delivery/delivery.test.mjs",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "import:preview": "node scripts/preview-import.mjs",

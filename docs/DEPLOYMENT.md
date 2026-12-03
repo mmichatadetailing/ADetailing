@@ -1,7 +1,7 @@
 # Déploiement Vercel
 
 1. Créer un projet Supabase dans la région la plus proche des utilisateurs.
-2. Appliquer toutes les migrations avec `supabase db push`. Le fichier `supabase/seed.sql` est optionnel et réservé aux référentiels historiques.
+2. Pour une base **neuve**, examiner les migrations initiales et les droits avant leur installation. Pour le projet **en production**, suivre la [publication contrôlée](PUBLICATION.md) : jamais de push SQL global ni de seed sans examen du lot.
 3. Créer le premier compte depuis `/connexion`. Le profil, l’organisation, l’établissement et les référentiels initiaux sont provisionnés automatiquement.
 4. Importer le dépôt GitHub dans Vercel. Le preset Next.js et les commandes du projet sont détectés automatiquement.
 5. Déclarer les variables obligatoires ci-dessous dans les environnements Preview et Production.
@@ -21,7 +21,7 @@ Pour Qonto, ajouter `SUPABASE_SERVICE_ROLE_KEY`, `OAUTH_TOKEN_ENCRYPTION_KEY` et
 
 Pour Google Calendar, ajouter aussi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et `OAUTH_TOKEN_ENCRYPTION_KEY`. L’URL de retour est construite automatiquement depuis le domaine qui lance la connexion.
 
-Ne copiez jamais `.env.local` dans GitHub. Les variables secrètes doivent être ajoutées uniquement dans les paramètres Vercel.
+Ne copiez jamais `.env.local` dans GitHub. Les secrets applicatifs restent dans Vercel ; le seul secret de déploiement SQL est isolé dans l’environnement GitHub de production décrit dans le [guide de publication](PUBLICATION.md).
 
 ## Contrôles avant mise en ligne
 
