@@ -1,0 +1,51 @@
+name: Migrations Supabase
+
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/migrations/**"]
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'mmichatadetailing/ADetailing' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validation.yml
+    with:
+      revision: ${{ inputs.revision || github.sha }}
+
+  deploy:
+    needs: validate
+    if: github.repository == 'mmichatadetailing/ADetailing' && github.ref == 'refs/heads/main'
+    environment: supabase-production
+    concurrency:
+      group: adetailing-supabase-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier la révision de production
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          git diff --exit-code --quiet HEAD origin/main -- supabase scripts/delivery .github/workflows
+          command -v psql
+      - uses: supabase/setup-cli@cd9b0fd6c9b461031b64e97090fcbdec9ba23711 # v1.6.1
+        with:
+          version: 2.110.0 # same CLI as the disposable database test (package-lock.json)
+      - name: Vérifier et appliquer le lot autorisé
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: node scripts/delivery/supabase.mjs

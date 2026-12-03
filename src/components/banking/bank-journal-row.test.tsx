@@ -10,15 +10,16 @@ const tx: BankTransaction = {
   created_entry:false,payment_id:null,expense_id:null,expense_month:null,ignored_reason:null,
 };
 it.each([
-  [{side:"debit",posting_kind:"expense",reconciliation:"matched",automation_note:"Charge créée et réglée"}, "Charge créée et réglée"],
-  [{posting_kind:"service",reconciliation:"matched",automation_note:"Prestation terminée"}, "Prestation terminée"],
+  [{side:"debit",posting_kind:"expense",reconciliation:"matched",automation_note:"Charge créée et réglée"}, "Charge réglée"],
+  [{posting_kind:"service",reconciliation:"matched",automation_note:"Prestation terminée"}, "Prestation encaissée"],
   [{posting_kind:"bank_only",automation_note:"Homonymes"}, "Homonymes"],
-  [{status:"reversed"}, "Annulée par Qonto"],
-  [{reconciliation_group_id:"group"}, "Regroupement historique conservé"],
+  [{status:"reversed"}, "Annulée"],
+  [{reconciliation_group_id:"group"}, "Historique regroupé"],
   [{}, "Historique importé"],
-] as const)("explique chaque traitement sans action manuelle : %s", (patch, label) => {
+] as const)("affiche le statut métier sans répéter le traitement automatique : %s", (patch, label) => {
   const html = renderToStaticMarkup(<BankJournalRow tx={{...tx,...patch}} postingFrom="2026-10-01" />);
   expect(html).toContain(label);
+  expect(html).not.toMatch(/Charge créée et réglée|Prestation terminée|Enregistré au journal bancaire/);
   expect(html).not.toMatch(/<button|<select|<input|À traiter|À valider/);
 });
 it("montre les pièces réelles et l’action seulement pour un crédit disponible", () => {

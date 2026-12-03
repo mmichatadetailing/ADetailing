@@ -201,9 +201,7 @@ export default function CataloguePage() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Offres & standards"
-        title="Catalogue modifiable"
-        description="Définissez une tarification par type de véhicule, par nombre de véhicules ou avec vos propres règles. Le prix final reste toujours modifiable."
+        title="Catalogue"
         actions={canManage ? <Button onClick={openCreate}><Plus className="size-4" /> Nouvelle offre</Button> : undefined}
       />
 
@@ -255,7 +253,7 @@ export default function CataloguePage() {
         </>
       )}
 
-      <Modal open={addOpen} onClose={closeForm} title={editingServiceId ? "Modifier l’offre" : "Nouvelle offre"} description={editingServiceId ? "Tous les changements s’appliqueront aux prochaines utilisations de cette offre, sans modifier l’historique." : "Choisissez une logique tarifaire claire. Le prix final restera modifiable sur chaque prestation."} className="sm:max-w-3xl">
+      <Modal open={addOpen} onClose={closeForm} title={editingServiceId ? "Modifier l’offre" : "Nouvelle offre"} className="sm:max-w-3xl">
         <div className="grid gap-4">
           <Field label="Nom"><Input autoFocus value={form.name} onChange={(event) => setForm((state) => ({ ...state, name: event.target.value }))} /></Field>
           <div className="grid gap-4 sm:grid-cols-2"><Field label="Type"><Select value={form.kind} onChange={(event) => chooseKind(event.target.value as ServiceKind)}><option value="formula">Formule</option><option value="option">Option</option><option value="subscription">Abonnement</option><option value="pack">Pack</option></Select></Field><Field label="Catégorie"><Input value={form.category} onChange={(event) => setForm((state) => ({ ...state, category: event.target.value }))} /></Field></div>
@@ -263,7 +261,6 @@ export default function CataloguePage() {
           {form.kind === "subscription" && (
             <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
               <p className="text-sm font-bold text-sky-950">Comment le prix de l’abonnement varie-t-il ?</p>
-              <p className="mt-1 text-xs text-sky-800">Cette logique déterminera le tarif conseillé lors de la création d’une prestation.</p>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 {(Object.entries(servicePricingModeLabels) as Array<[ServicePricingMode, string]>).map(([mode, label]) => (
                   <button key={mode} type="button" aria-pressed={form.pricingMode === mode} onClick={() => setForm((state) => ({ ...state, pricingMode: mode }))} className={`focus-ring rounded-xl border p-3 text-left text-xs font-bold transition ${form.pricingMode === mode ? "border-sky-400 bg-surface text-sky-800 shadow-sm" : "border-sky-100 bg-surface/60 text-zinc-600 hover:border-sky-300"}`}>{label}</button>
@@ -274,7 +271,7 @@ export default function CataloguePage() {
 
           {form.kind !== "subscription" || form.pricingMode === "vehicle_format" ? (
             <div className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
-              <div><p className="text-sm font-bold text-violet-900">Fourchettes TTC par type de véhicule</p><p className="mt-1 text-xs text-violet-700">Indiquez le minimum et le maximum habituellement pratiqués pour chaque catégorie.</p></div>
+              <div><p className="text-sm font-bold text-violet-900">Fourchettes TTC par type de véhicule</p></div>
               <div className="mt-4 grid gap-3">
                 {priceFormats.map((format) => <div key={format} className="grid items-end gap-3 rounded-xl border border-violet-100 bg-surface p-3 sm:grid-cols-[1fr_120px_120px]"><p className="self-center text-xs font-bold">{format}</p><Field label="Minimum (€)"><Input min="0" type="number" step="0.01" value={form.priceRanges[format]?.minimum ?? 0} onChange={(event) => setRange(format, "minimum", Number(event.target.value))} /></Field><Field label="Maximum (€)"><Input min={form.priceRanges[format]?.minimum ?? 0} type="number" step="0.01" value={form.priceRanges[format]?.maximum ?? 0} onChange={(event) => setRange(format, "maximum", Number(event.target.value))} /></Field></div>)}
               </div>
@@ -282,25 +279,24 @@ export default function CataloguePage() {
           ) : form.pricingMode === "vehicle_count" ? (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="text-sm font-bold text-emerald-950">Paliers par nombre de véhicules</p><p className="mt-1 text-xs text-emerald-800">Le prix indiqué est le tarif TTC par véhicule et par période d’abonnement.</p></div>
+                <div><p className="text-sm font-bold text-emerald-950">Paliers par nombre de véhicules</p></div>
                 <Button size="sm" variant="secondary" onClick={addVehicleCountTier}><Plus className="size-3.5" /> Ajouter un palier</Button>
               </div>
               <div className="mt-4 grid gap-3">
                 {form.vehicleCountTiers.map((tier) => (
                   <div key={tier.id} className="grid items-end gap-3 rounded-xl border border-emerald-100 bg-surface p-3 sm:grid-cols-[110px_110px_1fr_auto]">
                     <Field label="De"><Input min="1" step="1" type="number" value={tier.minimumVehicles} onChange={(event) => updateVehicleCountTier(tier.id, { minimumVehicles: Number(event.target.value) })} /></Field>
-                    <Field label="À"><Input min={tier.minimumVehicles} step="1" type="number" value={tier.maximumVehicles ?? ""} placeholder="Et +" onChange={(event) => updateVehicleCountTier(tier.id, { maximumVehicles: event.target.value === "" ? undefined : Number(event.target.value) })} /></Field>
-                    <Field label="Prix TTC / véhicule (€)"><Input min="0" step="0.01" type="number" value={tier.price} onChange={(event) => updateVehicleCountTier(tier.id, { price: Number(event.target.value) })} /></Field>
+                    <Field label="À"><Input min={tier.minimumVehicles} step="1" type="number" value={tier.maximumVehicles ?? ""} placeholder="Sans limite" onChange={(event) => updateVehicleCountTier(tier.id, { maximumVehicles: event.target.value === "" ? undefined : Number(event.target.value) })} /></Field>
+                    <Field label="Prix / véhicule / période (€ TTC)"><Input min="0" step="0.01" type="number" value={tier.price} onChange={(event) => updateVehicleCountTier(tier.id, { price: Number(event.target.value) })} /></Field>
                     <Button size="sm" variant="ghost" aria-label="Supprimer le palier" disabled={form.vehicleCountTiers.length === 1} onClick={() => setForm((state) => ({ ...state, vehicleCountTiers: state.vehicleCountTiers.filter((entry) => entry.id !== tier.id) }))}><Trash2 className="size-4" /></Button>
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-[11px] text-emerald-800">Chaque palier est indépendant. Vous choisissez librement ses bornes ; laissez « À » vide pour créer un palier sans limite supérieure.</p>
             </div>
           ) : (
             <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="text-sm font-bold text-amber-950">Règles tarifaires personnalisées</p><p className="mt-1 text-xs text-amber-800">Nommez librement chaque cas : partenaire, flotte premium, sur devis…</p></div>
+                <div><p className="text-sm font-bold text-amber-950">Règles tarifaires personnalisées</p></div>
                 <Button size="sm" variant="secondary" onClick={() => setForm((state) => ({ ...state, customPrices: [...state.customPrices, { id: draftId("custom"), label: "Nouvelle règle", minimum: 0, maximum: 0 }] }))}><Plus className="size-3.5" /> Ajouter une règle</Button>
               </div>
               <div className="mt-4 grid gap-3">

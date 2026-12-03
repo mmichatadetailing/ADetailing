@@ -1,0 +1,47 @@
+name: Fusion des changements validés
+
+on:
+  workflow_run:
+    workflows: ["Validation ADetailing"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'mmichatadetailing/ADetailing' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'codex/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+    outputs:
+      migrations: ${{ steps.decision.outputs.migrations }}
+      revision: ${{ steps.decision.outputs.revision }}
+    steps:
+      # workflow_run uses trusted default-branch code: never checkout the PR,
+      # execute its scripts, restore its caches or download its artifacts here.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/delivery/merge.mjs
+
+  migrations:
+    needs: merge
+    if: needs.merge.outputs.migrations == 'true'
+    permissions:
+      contents: read
+    # A merge made with GITHUB_TOKEN must not rely on a new push workflow firing.
+    uses: ./.github/workflows/supabase.yml
+    with:
+      revision: ${{ needs.merge.outputs.revision }}

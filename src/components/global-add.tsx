@@ -224,7 +224,7 @@ export function AppointmentForm({ close, initialSlot, allowedMemberIds, onCreate
     }
   };
 
-  if (activeClients.length === 0) return <div className="rounded-2xl border border-dashed border-line p-8 text-center"><p className="text-sm font-bold">Créez d’abord un client</p><p className="mt-2 text-xs text-zinc-500">Un rendez-vous doit être rattaché à un client. Le véhicule reste facultatif.</p></div>;
+  if (activeClients.length === 0) return <div className="rounded-2xl border border-dashed border-line p-8 text-center"><p className="text-sm font-bold">Créez d’abord un client</p></div>;
 
   return (
     <div className="grid gap-4">
@@ -232,31 +232,31 @@ export function AppointmentForm({ close, initialSlot, allowedMemberIds, onCreate
         <button type="button" aria-pressed={!completed} onClick={() => { setCompleted(false); if (!initialSlot) { const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); setDate(localPlanningDateTime(tomorrow).slice(0, 10)); } }} className={`focus-ring rounded-xl px-3 py-2.5 text-xs font-bold transition ${!completed ? "bg-surface text-brand-700 shadow-sm" : "text-zinc-500"}`}><CalendarPlus2 className="mr-1.5 inline size-3.5" /> Rendez-vous à venir</button>
         <button type="button" aria-pressed={completed} onClick={() => { setCompleted(true); if (!initialSlot) setDate(localPlanningDateTime(new Date()).slice(0, 10)); }} className={`focus-ring rounded-xl px-3 py-2.5 text-xs font-bold transition ${completed ? "bg-surface text-emerald-700 shadow-sm" : "text-zinc-500"}`}><CheckCircle2 className="mr-1.5 inline size-3.5" /> Déjà effectuée</button>
       </div>
-      <div className={`rounded-2xl border p-4 ${completed ? "border-emerald-200 bg-emerald-50/70" : "border-brand-200 bg-brand-50/70"}`}><p className={`flex items-center gap-2 text-sm font-bold ${completed ? "text-emerald-800" : "text-brand-700"}`}>{completed ? <CheckCircle2 className="size-4" /> : <CalendarPlus2 className="size-4" />} {completed ? "Ajouter une prestation terminée" : "Nouveau rendez-vous"}</p><p className={`mt-1 text-xs ${completed ? "text-emerald-700" : "text-brand-600"}`}>{completed ? "Le dossier s’ouvrira directement sur l’encaissement, avec les temps prévus repris comme temps réalisés." : "Les informations pourront être modifiées ensuite depuis la fiche prestation."}</p></div>
+      <div className={`rounded-2xl border p-4 ${completed ? "border-emerald-200 bg-emerald-50/70" : "border-brand-200 bg-brand-50/70"}`}><p className={`flex items-center gap-2 text-sm font-bold ${completed ? "text-emerald-800" : "text-brand-700"}`}>{completed ? <CheckCircle2 className="size-4" /> : <CalendarPlus2 className="size-4" />} {completed ? "Ajouter une prestation terminée" : "Nouveau rendez-vous"}</p></div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Client"><Select autoFocus value={clientId} onChange={(event) => chooseClient(event.target.value)}>{activeClients.map((client) => <option key={client.id} value={client.id}>{client.company || `${client.firstName} ${client.lastName}`}</option>)}</Select></Field>
         <Field label="Catégorie du véhicule" hint="Facultatif"><Select value={vehicleFormat} onChange={(event) => chooseVehicleFormat(event.target.value)}><option value="">Non renseignée</option>{appointmentVehicleFormats.map((format) => <option key={format} value={format}>{format}</option>)}</Select></Field>
       </div>
-      {selectedPricingMode === "vehicle_count" && <Field label="Nombre de véhicules dans l’abonnement" hint="Le palier et le montant total sont recalculés automatiquement."><Input min="1" step="1" type="number" value={vehicleCount} onChange={(event) => chooseVehicleCount(Number(event.target.value))} /></Field>}
+      {selectedPricingMode === "vehicle_count" && <Field label="Nombre de véhicules dans l’abonnement"><Input min="1" step="1" type="number" value={vehicleCount} onChange={(event) => chooseVehicleCount(Number(event.target.value))} /></Field>}
       {selectedPricingMode === "custom" && selectedService && <Field label="Règle tarifaire"><Select value={customPricingLabel} onChange={(event) => chooseCustomPricing(event.target.value)}>{selectedService.prices.map((price, index) => { const label = servicePriceRuleLabel(price, "custom"); return <option key={`${label}-${index}`} value={label}>{label}</option>; })}</Select></Field>}
       <div className="grid gap-4 sm:grid-cols-[1.35fr_.65fr]">
-        <Field label="Formule ou prestation" hint={serviceId ? (initialSlot ? "Tarif du catalogue retrouvé. La durée choisie dans le planning est conservée." : "Prestation du catalogue reconnue : durée et fourchette retrouvées.") : "Saisie libre : écrivez n’importe quel intitulé."}>
+        <Field label="Formule ou prestation">
           <div className="grid gap-2">
             <Input list="adetailing-service-options" value={serviceLabel} onChange={(event) => chooseServiceLabel(event.target.value)} placeholder="Ex. Formule Premium ou nettoyage ponctuel" autoComplete="off" />
             <datalist id="adetailing-service-options">{activeServices.map((service) => <option key={service.id} value={service.name} />)}</datalist>
             {activeServices.length > 0 && <div className="flex flex-wrap gap-1.5" aria-label="Prestations enregistrées">{activeServices.slice(0, 5).map((service) => <button key={service.id} type="button" onClick={() => chooseServiceLabel(service.name)} className={`focus-ring rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${serviceId === service.id ? "border-brand-300 bg-brand-50 text-brand-700" : "border-line bg-surface text-zinc-500 hover:border-brand-200 hover:text-brand-700"}`}>{service.name}</button>)}</div>}
           </div>
         </Field>
-        <Field label="Prix final prévu (€)" hint="Libre et modifiable pour cette prestation."><Input min="0" step="0.01" type="number" value={priceEuros} onChange={(event) => setPriceEuros(Number(event.target.value))} /></Field>
+        <Field label="Prix final prévu (€)"><Input min="0" step="0.01" type="number" value={priceEuros} onChange={(event) => setPriceEuros(Number(event.target.value))} /></Field>
       </div>
-      {selectedPricing && selectedService && <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs text-violet-800"><strong>Repère catalogue · {servicePriceRuleLabel(selectedPricing.rule, getServicePricingMode(selectedService))} :</strong> {selectedPricingMode === "vehicle_count" ? `${formatMoney(selectedPricing.unitAmount)} par véhicule · total conseillé ${formatMoney(selectedPricing.minimumAmount)}` : `${formatMoney(selectedPricing.minimumAmount)} à ${formatMoney(selectedPricing.maximumAmount)}`}. Vous restez libre de fixer le prix final.</div>}
+      {selectedPricing && selectedService && <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs text-violet-800"><strong>Repère catalogue · {servicePriceRuleLabel(selectedPricing.rule, getServicePricingMode(selectedService))} :</strong> {selectedPricingMode === "vehicle_count" ? `${formatMoney(selectedPricing.unitAmount)} par véhicule · total conseillé ${formatMoney(selectedPricing.minimumAmount)}` : `${formatMoney(selectedPricing.minimumAmount)} à ${formatMoney(selectedPricing.maximumAmount)}`}.</div>}
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label={completed ? "Date de réalisation" : "Date"}><Input min={completed || initialSlot ? undefined : localPlanningDateTime(new Date()).slice(0, 10)} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
         <Field label="Heure"><Input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></Field>
         <Field label="Durée prévue (h)"><Input min="0.25" max="24" step="0.25" type="number" value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))} /></Field>
       </div>
       <Field label="Adresse de la prestation"><Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Adresse, code postal, ville" /></Field>
-      <Field label="Collaborateur" hint="Vous pourrez ajouter d’autres personnes dans l’étape suivante.">
+      <Field label="Collaborateur">
         <Select value={workerId} onChange={(event) => setWorkerId(event.target.value)}>
           <option value="">Sélectionner un collaborateur…</option>
           {activeTeam.map((member) => <option key={member.id} value={member.id}>{member.firstName} {member.lastName}{!member.profileId ? " · compte à activer" : ""}</option>)}
@@ -289,12 +289,9 @@ function ExpenseForm({ close, onDirtyChange, onBusyChange }: { close: () => void
       } catch (error) { toast.error(error instanceof Error ? error.message : "Enregistrement impossible"); }
     })}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <p data-tone="blue" className="finance-metric text-sm sm:col-span-2">Prévoyez une échéance ou enregistrez une dépense hors Qonto. Un débit déjà importé ne doit pas être ressaisi.</p>
+        <p data-tone="blue" className="finance-metric text-sm sm:col-span-2">Ne ressaisissez pas un débit déjà importé.</p>
         <Field label="Fréquence"><Select autoFocus {...register("recurrence")}><option value="one_off">Ponctuelle</option><option value="monthly">Tous les mois</option><option value="annual">Tous les ans</option></Select></Field>
         <Field label={recurrence === "one_off" ? "Date de la dépense" : "Première échéance"}><Input type="date" {...register("date")} /></Field>
-      </div>
-      <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs text-violet-800">
-        {recurrence === "monthly" ? "Le montant sera ajouté automatiquement au total de chaque mois à cette date, dès la première échéance." : recurrence === "annual" ? "Le montant sera ajouté automatiquement au total du mois de cette échéance, chaque année." : "Le montant sera compté une seule fois, à la date indiquée."}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Famille"><Select {...register("family")}><option value="fixed">Fixe</option><option value="variable">Variable</option><option value="investment">Investissement</option><option value="personal">Personnel</option></Select></Field>
@@ -310,10 +307,9 @@ function ExpenseForm({ close, onDirtyChange, onBusyChange }: { close: () => void
       </div>
       <label className="flex items-center gap-3 rounded-xl border border-line bg-zinc-50 p-3 text-sm font-semibold text-zinc-700"><input type="checkbox" className="accent-brand-500" {...register("paid")} /> {recurrence === "one_off" ? "Dépense déjà payée" : "Estimer un prélèvement à chaque échéance"}</label>
       {paid && recurrence === "one_off" && <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Moyen de paiement" hint="Les espèces sont comptées sans débit Qonto attendu."><Select {...register("paymentMethod")}><option value="">Non précisé</option>{expensePaymentMethods.map((method) => <option key={method}>{method}</option>)}</Select></Field>
-        <Field label="Date du règlement" hint="Facultatif, si différente de la date de dépense."><Input type="date" {...register("paidOn")} /></Field>
+        <Field label="Moyen de paiement"><Select {...register("paymentMethod")}><option value="">Non précisé</option>{expensePaymentMethods.map((method) => <option key={method}>{method}</option>)}</Select></Field>
+        <Field label="Date du règlement"><Input type="date" {...register("paidOn")} /></Field>
       </div>}
-      {recurrence !== "one_off" && <p className="-mt-2 text-[11px] leading-5 text-zinc-500">Cette option alimente la trésorerie estimée. Seul un règlement confirmé entre dans le résultat enregistré.</p>}
       <Button type="submit" className="mt-2" disabled={isSubmitting}>{isSubmitting ? "Enregistrement…" : "Enregistrer la dépense"}</Button>
     </form>
   );
@@ -359,7 +355,7 @@ export function GlobalAdd() {
   return (
     <>
       <Button onClick={() => setOpen(true)} aria-label="Ajouter"><Plus className="size-4" /> <span className="hidden sm:inline">Ajouter</span></Button>
-      <Modal open={open} onClose={requestClose} title="Ajouter" description="Une saisie courte, le reste pourra être complété plus tard.">
+      <Modal open={open} onClose={requestClose} title="Ajouter">
         <div className={`mb-5 grid gap-2 rounded-xl bg-surface/[0.035] p-1 ${canManage ? "grid-cols-3" : "grid-cols-1"}`}>
           {addKinds.map(([value, label]) => (
             <button key={value} disabled={busy} data-active={kind === value} className={`focus-ring tab-interactive rounded-lg px-3 py-2 text-xs font-semibold ${kind === value ? 'bg-brand-50 text-brand-700 shadow-sm' : 'text-zinc-500'}`} onClick={() => selectKind(value)}>{label}</button>

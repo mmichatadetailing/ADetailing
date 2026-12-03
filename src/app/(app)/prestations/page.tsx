@@ -109,9 +109,7 @@ function PrestationsPageContent() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Du rendez-vous à l’encaissement"
         title="Prestations"
-        description="Retrouvez le rendez-vous et son règlement dans le même dossier. Un paiement lié à Qonto est déjà enregistré ; les visites d’entretien sont réglées au niveau du contrat."
         actions={<Button onClick={() => window.dispatchEvent(new CustomEvent("adetailing:open-add", { detail: "appointment" }))}><CalendarPlus2 className="size-4" /> Ajouter une prestation</Button>}
       />
 
@@ -120,10 +118,10 @@ function PrestationsPageContent() {
         <Link href="/prestations" className="focus-ring text-sm font-semibold underline">Voir toutes les prestations</Link>
       </section> : <section className="grid gap-3 sm:grid-cols-3">
         {[
-          { icon: Sparkles, label: "En cours", value: String(inProgress), detail: "à terminer", tone: "bg-sky-100 text-sky-700" },
+          { icon: Sparkles, label: "En cours", value: String(inProgress), tone: "bg-sky-100 text-sky-700" },
           { icon: CircleDollarSign, label: "À encaisser", value: formatMoney(toCollect), detail: `${toCollectRows.length} prestation(s) terminée(s)`, tone: "bg-violet-100 text-violet-700" },
           { icon: Banknote, label: "Déjà encaissé", value: formatMoney(collected), detail: "prestations et entretiens", tone: "bg-emerald-100 text-emerald-700" },
-        ].map((metric) => <Card key={metric.label}><CardContent className="flex items-center gap-4 p-5"><span className={`grid size-10 place-items-center rounded-xl ${metric.tone}`}><metric.icon className="size-5" /></span><div><p className="text-xs text-zinc-500">{metric.label}</p><p className="mt-1 text-xl font-bold">{metric.value}</p><p className="mt-1 text-[10px] text-zinc-500">{metric.detail}</p></div></CardContent></Card>)}
+        ].map((metric) => <Card key={metric.label}><CardContent className="flex items-center gap-4 p-5"><span className={`grid size-10 place-items-center rounded-xl ${metric.tone}`}><metric.icon className="size-5" /></span><div><p className="text-xs text-zinc-500">{metric.label}</p><p className="mt-1 text-xl font-bold">{metric.value}</p>{metric.detail && <p className="mt-1 text-[10px] text-zinc-500">{metric.detail}</p>}</div></CardContent></Card>)}
       </section>}
 
       <div className="flex flex-col gap-3 sm:flex-row">
@@ -132,7 +130,7 @@ function PrestationsPageContent() {
       </div>
 
       <div className="grid gap-3">
-        {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-zinc-50 p-10 text-center"><p className="text-sm font-bold">Aucune prestation dans cette vue</p><p className="mt-2 text-xs text-zinc-500">Modifiez le filtre ou ajoutez une prestation.</p></div>}
+        {filtered.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-zinc-50 p-10 text-center"><p className="text-sm font-bold">Aucune prestation dans cette vue</p></div>}
         {filtered.map(({ intervention, workflow }) => {
           const client = data.clients.find((item) => item.id === intervention.clientId);
           const vehicle = data.vehicles.find((item) => item.id === intervention.vehicleId);
@@ -163,7 +161,7 @@ function PrestationsPageContent() {
         <div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setDeletingInterventionId(null)}>Annuler</Button><Button variant="danger" onClick={removeIntervention}><Trash2 className="size-4" /> Supprimer la prestation</Button></div>
       </Modal>
 
-      <Modal open={Boolean(selectedId)} onClose={closeJob} title={selected?.title ?? "Dossier prestation"} description="Rendez-vous · réalisation · encaissement · justificatif facultatif" className="sm:max-w-5xl">
+      <Modal open={Boolean(selectedId)} onClose={closeJob} title={selected?.title ?? "Dossier prestation"} className="sm:max-w-5xl">
         {selectedId && <InterventionDetail key={`${selectedId}-${editOnOpen ? "edit" : "view"}`} interventionId={selectedId} startEditing={editOnOpen} />}
       </Modal>
     </div>

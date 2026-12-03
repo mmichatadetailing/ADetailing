@@ -37,10 +37,10 @@ const oauthMessages: Record<string, { kind: "success" | "error"; text: string }>
   connected: { kind: "success", text: "Google Calendar est connecté. Vérifiez le calendrier choisi ci-dessous." },
   "access-denied": { kind: "error", text: "L’autorisation Google a été annulée." },
   "missing-config": { kind: "error", text: "La configuration Google Calendar du serveur est incomplète." },
-  "missing-encryption-key": { kind: "error", text: "La clé de chiffrement Google manque dans Vercel." },
-  "invalid-encryption-key": { kind: "error", text: "La clé OAUTH_TOKEN_ENCRYPTION_KEY est invalide. Elle doit être une valeur base64 de 32 octets, sans le nom de la variable." },
-  "database-migration-error": { kind: "error", text: "La table Google Calendar n’est pas disponible dans Supabase. Appliquez les migrations puis réessayez." },
-  "database-permission-error": { kind: "error", text: "Supabase a refusé l’enregistrement du calendrier pour ce compte." },
+  "missing-encryption-key": { kind: "error", text: "Connexion Google non configurée. Contactez l’administrateur." },
+  "invalid-encryption-key": { kind: "error", text: "Connexion Google à reconfigurer. Contactez l’administrateur." },
+  "database-migration-error": { kind: "error", text: "Connexion Google momentanément indisponible. Contactez l’administrateur." },
+  "database-permission-error": { kind: "error", text: "Impossible d’enregistrer le calendrier pour ce compte." },
   "invalid-state": { kind: "error", text: "La demande Google a expiré. Relancez la connexion." },
   "token-error": { kind: "error", text: "Google n’a pas pu finaliser la connexion." },
   "no-refresh-token": { kind: "error", text: "Google n’a pas fourni l’accès hors ligne. Reconnectez le compte." },
@@ -195,7 +195,6 @@ export function GoogleCalendarSettings({ enabled }: { enabled: boolean }) {
             <p className="text-sm font-bold text-zinc-200">Google Calendar</p>
             {loading ? <Badge>Chargement…</Badge> : connections.length > 0 ? <Badge variant="green">Connecté</Badge> : <Badge variant="yellow">Non connecté</Badge>}
           </div>
-          <p className="mt-1 text-xs leading-5 text-zinc-600">Vos prestations assignées sont ajoutées à votre calendrier personnel. Le compte Google peut être personnel ou appartenir à un autre domaine que votre compte ADetailing, si l’audience OAuth Google Cloud est configurée sur « Externe ».</p>
         </div>
       </div>
 
@@ -208,16 +207,10 @@ export function GoogleCalendarSettings({ enabled }: { enabled: boolean }) {
         </div>
       )}
 
-      {!loading && !loadError && !enabled && <p className="mt-4 rounded-xl bg-surface/80 p-3 text-xs text-zinc-600">Activez Supabase pour connecter un calendrier à un compte utilisateur.</p>}
+      {!loading && !loadError && !enabled && <p className="mt-4 rounded-xl bg-surface/80 p-3 text-xs text-zinc-600">Connexion Google indisponible en démonstration.</p>}
 
       {!loading && !loadError && enabled && configured === false && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-          {configurationIssue === "invalid-encryption-key"
-            ? <>La valeur Vercel de <code>OAUTH_TOKEN_ENCRYPTION_KEY</code> est invalide. Collez uniquement la clé base64 générée, sans guillemets ni <code>OAUTH_TOKEN_ENCRYPTION_KEY=</code>.</>
-            : configurationIssue === "missing-encryption-key"
-              ? <>Ajoutez <code>OAUTH_TOKEN_ENCRYPTION_KEY</code> dans les variables Production de Vercel, puis redéployez.</>
-              : <>Ajoutez <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> et <code>OAUTH_TOKEN_ENCRYPTION_KEY</code> dans Vercel, puis redéployez.</>}
-        </div>
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">{configurationIssue === "invalid-encryption-key" ? "Connexion Google à reconfigurer." : "Connexion Google non configurée."} Contactez l’administrateur.</div>
       )}
 
       {!loading && !loadError && connections.map((connection) => {
@@ -248,7 +241,7 @@ export function GoogleCalendarSettings({ enabled }: { enabled: boolean }) {
                 </label>
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-contrast/[0.07] bg-zinc-50 p-3 transition-colors hover:border-sky-200 hover:bg-sky-50/60">
                   <input type="checkbox" checked={connection.syncEnabled} onChange={(event) => updateConnection(connection.id, { syncEnabled: event.target.checked })} className="mt-0.5 size-4 accent-sky-500" />
-                  <span><span className="block text-xs font-bold text-zinc-300">Synchronisation activée</span><span className="mt-1 block text-[11px] leading-4 text-zinc-500">Met à jour vos prestations dans Google et partage les créneaux Google sur votre ligne du planning d’équipe.</span></span>
+                  <span><span className="block text-xs font-bold text-zinc-300">Synchroniser et partager mes créneaux avec l’équipe</span></span>
                 </label>
               </div>
             )}

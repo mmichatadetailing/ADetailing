@@ -692,7 +692,7 @@ export default function PlanningPage() {
   const movablePlanningEvent = moveEditor?.source === "planning" ? data.planningEvents?.find((item) => item.id === moveEditor.id) : undefined;
   const canMovePlanningEvent = Boolean(currentPlanningEvent && (teamPlanning || (currentPlanningEvent.memberIds.length === 1 && currentPlanningEvent.memberIds[0] === currentUserId)));
   const panelTitle = selected ? currentIntervention?.title ?? "Dossier prestation" : selectedGoogleEvent?.title ?? (planningEventEditor ? currentPlanningEvent?.title ?? "Nouvel événement" : "Nouvelle prestation");
-  const panelDescription = selected ? "Rendez-vous · réalisation · encaissement · justificatif facultatif" : selectedGoogleEvent ? `${selectedGoogleEvent.calendarName} · ${selectedGoogleEvent.ownedByCurrentUser ? selectedGoogleEvent.accountEmail ?? "Mon calendrier" : selectedGoogleEvent.ownerName ?? "Calendrier partagé"}` : planningEventEditor ? "Réunion, absence ou bloc horaire sans créer de prestation." : "Le créneau sélectionné est repris. Tout reste modifiable.";
+  const panelDescription = selectedGoogleEvent ? `${selectedGoogleEvent.calendarName} · ${selectedGoogleEvent.ownedByCurrentUser ? selectedGoogleEvent.accountEmail ?? "Mon calendrier" : selectedGoogleEvent.ownerName ?? "Calendrier partagé"}` : undefined;
   const showUnscheduled = unscheduled.length > 0 && (sourceFilter === "all" || sourceFilter === "adetailing");
   const revealUnscheduled = () => {
     pendingUnscheduledFocus.current = true;
@@ -950,11 +950,10 @@ export default function PlanningPage() {
       {selected && <InterventionDetail key={`${selected.id}-${editOnOpen}`} interventionId={selected.id} startEditing={editOnOpen} onDirtyChange={setPanelDirty} />}
         {selectedGoogleEvent && (
           <div className="grid gap-4">
-            <p className="rounded-xl border border-sky-100 bg-surface p-3 text-sm text-slate-600">{selectedGoogleEvent.ownedByCurrentUser ? "Événement synchronisé en lecture seule. Modifiez-le dans Google Calendar, puis actualisez la synchronisation." : `Événement partagé depuis le calendrier Google de ${selectedGoogleEvent.ownerName ?? "ce collaborateur"}. Seul son propriétaire peut le modifier.`}</p>
             <div className="rounded-2xl border border-sky-100 bg-sky-50/80 p-4 text-sm text-sky-950">
               <p className="flex items-start gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-sky-600" /><span>{selectedGoogleEvent.allDay ? "Toute la journée" : `${formatDate(selectedGoogleEvent.start, { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })} — ${formatDate(selectedGoogleEvent.end, { hour: "2-digit", minute: "2-digit" })}`}</span></p>
               {selectedGoogleEvent.location && <p className="mt-3 flex items-start gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-sky-600" /><span>{selectedGoogleEvent.location}</span></p>}
-              {!selectedGoogleEvent.busy && <p className="mt-3 text-xs font-semibold text-sky-700">Cet événement est marqué comme disponible dans Google Calendar.</p>}
+              {!selectedGoogleEvent.busy && <p className="mt-3 text-xs font-semibold text-sky-700">Disponibilité : libre</p>}
             </div>
             {selectedGoogleEvent.ownedByCurrentUser && selectedGoogleEvent.htmlLink && (
               <a

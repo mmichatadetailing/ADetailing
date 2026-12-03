@@ -1,0 +1,64 @@
+name: Validation ADetailing
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests ADetailing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      pg-fixture:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: demo_only
+          POSTGRES_DB: adetailing_ci_proof
+        ports: ["55432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: ""
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""
+      PLAYWRIGHT_PRODUCTION: "1"
+      TZ: Europe/Paris
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run test:delivery
+      - name: Tester le déploiement sur une base PostgreSQL jetable
+        run: PATH="$PWD/node_modules/.bin:$PATH" node scripts/delivery/fixture.mjs
+      - name: Vérifier les migrations du projet sur une instance Supabase locale
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE" ] && git diff --quiet "$PR_BASE" HEAD -- supabase/migrations; then exit 0; fi
+          npx --no-install supabase db start
+      - run: npm run lint -- --max-warnings 0
+      - run: npx --no-install next typegen
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Révisions validées ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} ${{ github.sha }}
+        if: github.event_name == 'pull_request'
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

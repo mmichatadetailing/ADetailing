@@ -50,9 +50,8 @@ export function PlanningMoveDialog({
     onMove({ start: nextStart, end: new Date(nextStart.getTime() + durationMinutes * 60_000), memberId: selectedMemberId || undefined });
   };
 
-  const selectedMember = members.find((member) => member.id === selectedMemberId);
   return (
-    <Modal open onClose={onClose} title={`Déplacer · ${title}`} description="Choisissez le nouveau créneau. Le planning vérifiera les chevauchements avant d’enregistrer." className="sm:max-w-lg">
+    <Modal open onClose={onClose} title={`Déplacer · ${title}`} className="sm:max-w-lg">
       <div className="grid gap-5">
         <div className="rounded-2xl border border-orange-100 bg-orange-50/70 p-4 text-sm text-slate-700">
           <p className="flex items-center gap-2 font-bold text-slate-900"><CalendarClock className="size-4 text-brand-500" /> Nouveau créneau</p>
@@ -66,7 +65,7 @@ export function PlanningMoveDialog({
             <Input type="number" min={allDay ? 1 : 0.25} max={allDay ? 30 : 24} step={allDay ? 1 : 0.25} value={duration} onChange={(event) => setDuration(Number(event.target.value))} />
           </Field>
           {members.length > 0 && (
-            <Field label="Collaborateur" hint={!canAssignTeam ? "Votre planning uniquement" : selectedMember ? `Déplacer sur le planning de ${selectedMember.firstName}` : undefined}>
+            <Field label="Collaborateur">
               <Select value={selectedMemberId} disabled={!canAssignTeam} onChange={(event) => setSelectedMemberId(event.target.value)}>
                 {members.filter((member) => member.active || member.id === memberId).map((member) => <option key={member.id} value={member.id}>{member.firstName} {member.lastName}</option>)}
               </Select>

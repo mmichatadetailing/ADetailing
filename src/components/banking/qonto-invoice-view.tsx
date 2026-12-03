@@ -93,7 +93,6 @@ export function QontoInvoiceList({ invoices, today }: { invoices: QontoInvoice[]
       </li>)}</ul>
     </>}
     {pageCount > 1 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs"><Button variant="secondary" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Précédent</Button><span>Page {currentPage + 1} / {pageCount} · {results.length} factures</span><Button variant="secondary" size="sm" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>Suivant</Button></div>}
-    <p className="mt-4 text-xs text-zinc-500">Le statut de paiement vient de Qonto. Une facture est en retard si elle est à encaisser et si son échéance est passée. Un solde non communiqué est affiché « — ».</p>
     {previewInvoice && <QontoInvoicePreview invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />}
   </>;
 }
@@ -132,11 +131,11 @@ export function QontoInvoiceView({ demo = false }: { demo?: boolean }) {
     return () => { window.clearTimeout(initial); window.clearInterval(interval); window.removeEventListener("focus", whileVisible); activeRequest.current?.abort(); activeRequest.current = null; };
   }, [demo, refresh]);
   return <Card aria-busy={loading}>
-    <CardHeader className="flex-wrap"><div><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">Factures clients Qonto</h2><Badge>Lecture seule</Badge></div><p className="mt-1 text-xs leading-5 text-zinc-500">Suivi des échéances, sans création de facture, de prestation ou de paiement dans le logiciel.</p>{feed?.state === "ready" && <p className="mt-1 text-xs text-zinc-500">Actualisé le {refreshDate.format(new Date(feed.fetchedAt))}</p>}</div>
+    <CardHeader className="flex-wrap"><div><div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">Factures clients Qonto</h2><Badge>Lecture seule</Badge></div>{feed?.state === "ready" && <p className="mt-1 text-xs text-zinc-500">Actualisé le {refreshDate.format(new Date(feed.fetchedAt))}</p>}</div>
       {!demo && <Button variant="secondary" size="sm" disabled={loading} onClick={() => void refresh()}><RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> Actualiser</Button>}
     </CardHeader>
     <CardContent>
-      {demo && <p className="rounded-xl border border-contrast/10 bg-zinc-50 p-4 text-sm text-zinc-500">Les factures Qonto sont disponibles en mode connecté. Aucune donnée bancaire n’est chargée en démonstration.</p>}
+      {demo && <p className="rounded-xl border border-contrast/10 bg-zinc-50 p-4 text-sm text-zinc-500">Factures indisponibles en démonstration.</p>}
       {error && <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"><AlertCircle className="mt-0.5 size-4 shrink-0" /><p>{error}{feed?.state === "ready" && " La dernière liste consultée reste affichée : les statuts peuvent avoir changé."}</p></div>}
       {loading && !feed && !error && <p role="status" className="flex items-center gap-2 p-4 text-sm text-zinc-500"><LoaderCircle className="size-4 animate-spin" /> Chargement des factures Qonto…</p>}
       {(feed?.state === "not_connected" || feed?.state === "paused") && <div className="rounded-xl border border-contrast/10 bg-zinc-50 p-4 text-sm text-zinc-500">{feed.state === "paused" ? "La connexion Qonto est en pause. Réactivez-la pour consulter vos factures." : "Connectez votre compte Qonto dans Banque pour consulter vos factures clients."} <Link className="focus-ring rounded font-semibold text-brand-600" href="/banque#connexion">Ouvrir Banque →</Link></div>}

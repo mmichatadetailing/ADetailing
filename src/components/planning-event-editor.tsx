@@ -193,5 +193,5 @@ export function PlanningEventEditor({
         </div>
       </form>
   );
-  return embedded ? form : <Modal open onClose={onClose} title={event ? (canEdit ? "Modifier l’événement" : "Détail de l’événement") : "Ajouter un événement"} description="Réunion, absence ou bloc horaire sans créer de prestation.">{form}</Modal>;
+  return embedded ? form : <Modal open onClose={onClose} title={event ? (canEdit ? "Modifier l’événement" : "Détail de l’événement") : "Ajouter un événement"}>{form}</Modal>;
 }

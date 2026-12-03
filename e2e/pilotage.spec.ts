@@ -94,10 +94,11 @@ test("les pages principales s’ouvrent sans erreur ni débordement global", asy
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  for (const route of ["dashboard", "planning", "prestations", "entretiens", "clients", "factures", "finances", "banque", "pilotage", "catalogue", "equipe", "parametres", "compte", "inbox"]) {
+  for (const route of ["dashboard", "planning", "prestations", "entretiens", "clients", "factures", "finances", "banque", "pilotage", "catalogue", "equipe", "parametres", "parametres/import", "compte", "inbox"]) {
     await page.goto(`/${route}`);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Ajouter", exact: true })).toBeVisible();
+    await expect(page.getByRole("main")).not.toContainText(/legacy_row|Supabase SSR|PostgreSQL|SHA-256|valeur mensuelle des contrats, pas un encaissement|Indépendant de la période/i);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2), route).toBe(true);
   }
   expect(errors).toEqual([]);
@@ -106,6 +107,17 @@ test("les pages principales s’ouvrent sans erreur ni débordement global", asy
   await expect(page.locator(".recharts-cartesian-axis-tick-value").first()).toBeVisible();
   expect(await page.locator(".recharts-wrapper").evaluateAll((charts) => charts.every((chart) => chart.getBoundingClientRect().width <= (chart.closest(".overflow-hidden")?.getBoundingClientRect().width ?? 0)))).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("dashboard-audit.png"), fullPage: true });
+});
+
+test("la simulation de recrutement conserve le résultat utile quand la marge change", async ({ page }) => {
+  await page.goto("/pilotage");
+  const margin = page.getByLabel("Marge par prestation (€)", { exact: true });
+  await page.getByLabel("Coût chargé / mois (€)", { exact: true }).fill("1000");
+  await page.getByLabel("Marge de sécurité (%)", { exact: true }).fill("20");
+  await margin.fill("100");
+  await expect(page.getByText("12 prestations supplémentaires par mois", { exact: true })).toBeVisible();
+  await margin.fill("0");
+  await expect(page.getByText("Marge par prestation à renseigner", { exact: true })).toBeVisible();
 });
 
 test("les anciens liens Documents redirigent vers Factures", async ({ page }) => {
@@ -125,7 +137,7 @@ test("le menu Factures ne présente que Qonto et ne charge pas de données en d�
   await page.getByRole("link", { name: "Factures", exact: true }).click();
   await expect(page).toHaveURL(/\/factures$/);
   await expect(page.getByRole("heading", { name: "Factures clients Qonto" })).toBeVisible();
-  await expect(page.getByText("Aucune donnée bancaire n’est chargée en démonstration.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Factures indisponibles en démonstration.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Importer|Devis|Henrri|Rapprocher/ })).toHaveCount(0);
   expect(qontoReads).toBe(0);
 });

@@ -144,7 +144,7 @@ function DashboardContent() {
     const renewal = maintenanceRenewalStatus(contract, now);
     return renewal.state === "due" || renewal.state === "expired";
   });
-  const objectiveKpi = { label: statisticsPeriod.kind === "year" ? "Objectif annuel" : "Objectif du mois", value: objective > 0 ? `${Math.round(collected / objective * 100)} %` : "À définir", detail: objective > 0 ? `${formatMoney(Math.max(objective - collected, 0))} restant sur ${formatMoney(objective)}` : "Renseignez vos objectifs dans Paramètres", comparison: evolutionLabel(collected, previousCollected, previousLabel), icon: Target, tone: "blue", href: `/parametres?annee=${statisticsPeriod.year}#objectifs-chiffre-affaires` };
+  const objectiveKpi = { label: statisticsPeriod.kind === "year" ? "Objectif annuel" : "Objectif du mois", value: objective > 0 ? `${Math.round(collected / objective * 100)} %` : "À définir", detail: objective > 0 ? `${formatMoney(Math.max(objective - collected, 0))} restant sur ${formatMoney(objective)}` : "Objectif non renseigné", comparison: evolutionLabel(collected, previousCollected, previousLabel), icon: Target, tone: "blue", href: `/parametres?annee=${statisticsPeriod.year}#objectifs-chiffre-affaires` };
   const operationalKpis = [
     { label: "Prestations réalisées", value: String(completed.length), detail: statisticsPeriod.label, comparison: evolutionLabel(completed.length, previousCompleted.length, previousLabel), icon: Sparkles, tone: "amber", href: `/prestations?realisees=${token}` },
     { label: "Panier moyen", value: formatMoney(averageBasket), detail: `${completed.length} prestation(s) terminée(s)`, comparison: evolutionLabel(averageBasket, previousAverageBasket, previousLabel), icon: Gauge, tone: "violet", href: pilotageUrl },
@@ -191,7 +191,6 @@ function DashboardContent() {
             <span className="grid size-10 shrink-0 place-items-center rounded-full tone-icon"><ReceiptText className="size-5" /></span>
             <div>
               <h2 className="font-bold text-zinc-900">Plus grosses dépenses · {statisticsPeriod.label}</h2>
-              <p className="mt-1 text-xs text-zinc-500">Cumul des échéances ponctuelles, mensuelles et annuelles prévues sur la période.</p>
             </div>
           </div>
           <Link href={statisticsPeriod.month ? financesUrl : "/finances?registre=charges"} className="focus-ring inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-600 transition hover:bg-brand-50 hover:text-brand-700">{statisticsPeriod.month ? "Voir les échéances" : "Ouvrir le registre"} <ArrowRight className="size-3.5" /></Link>
@@ -201,7 +200,6 @@ function DashboardContent() {
             <div className="rounded-2xl border border-dashed border-contrast/15 bg-surface/75 px-5 py-9 text-center">
               <ReceiptText className="mx-auto size-6 text-zinc-400" />
               <p className="mt-2 text-sm font-bold text-zinc-800">Aucune dépense sur cette période</p>
-              <p className="mt-1 text-xs text-zinc-500">Les charges enregistrées ou planifiées dans Finances apparaîtront ici.</p>
             </div>
           ) : expenseRanking.map((entry, index) => (
             <Link href={expenseRegisterHref(entry.expense.id, entry.lastMonth)} key={entry.expense.id} className="focus-ring group grid gap-3 rounded-2xl border border-line bg-surface/90 p-3.5 transition hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md sm:grid-cols-[40px_minmax(0,1fr)_minmax(150px,.55fr)_120px] sm:items-center">
@@ -222,7 +220,7 @@ function DashboardContent() {
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.75fr)]">
         <Card>
-          <CardHeader><div><h2 className="font-bold">Prestations à venir</h2><p className="mt-1 text-xs text-zinc-500">Les prochains rendez-vous confirmés ou planifiés.</p></div><Link href="/planning" className="focus-ring inline-flex min-h-8 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-zinc-500 transition hover:bg-brand-50 hover:text-brand-600">Tout voir <ArrowRight className="size-3.5" /></Link></CardHeader>
+          <CardHeader><div><h2 className="font-bold">Prestations à venir</h2></div><Link href="/planning" className="focus-ring inline-flex min-h-8 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-zinc-500 transition hover:bg-brand-50 hover:text-brand-600">Tout voir <ArrowRight className="size-3.5" /></Link></CardHeader>
           <CardContent className="px-0 pb-1">
             <div className="divide-y divide-white/[0.055]">
               {upcoming.length === 0 && <div className="px-5 py-8 text-center"><CalendarClock className="mx-auto size-6 text-zinc-500" /><p className="mt-2 text-sm font-semibold">Aucun rendez-vous à venir</p><Link href="/planning" className="focus-ring mt-2 inline-flex rounded-lg px-3 py-2 text-xs font-bold text-brand-600 hover:bg-brand-50">Ouvrir le planning</Link></div>}
@@ -243,15 +241,15 @@ function DashboardContent() {
         </Card>
 
         <Card>
-          <CardHeader><div><h2 className="font-bold">À faire aujourd’hui</h2><p className="mt-1 text-xs text-zinc-500">Calculé depuis vos données actives.</p></div><Badge variant="orange">{todayActions.length} action(s)</Badge></CardHeader>
+          <CardHeader><div><h2 className="font-bold">À faire aujourd’hui</h2></div><Badge variant="orange">{todayActions.length} action(s)</Badge></CardHeader>
           <CardContent className="grid gap-2">
-            {todayActions.length === 0 ? <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50 p-6 text-center"><CheckCircle2 className="mx-auto size-6 text-emerald-600" /><p className="mt-2 text-sm font-bold text-emerald-800">Tout est à jour</p><p className="mt-1 text-xs text-emerald-700">Aucune action prioritaire détectée.</p></div> : todayActions.map((task) => <Link href={task.href} key={`${task.href}-${task.title}`} className="focus-ring flex items-start gap-3 rounded-xl border border-transparent p-3 text-left transition hover:border-white/[0.07] hover:bg-surface/[0.025]"><span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-surface/[0.04]"><task.icon className={`size-4 ${task.color}`} /></span><span className="min-w-0"><span className="block text-xs font-semibold text-zinc-200">{task.title}</span><span className="mt-1 block text-[11px] text-zinc-600">{task.detail}</span></span><ChevronRight className="ml-auto mt-2 size-3.5 text-zinc-700" /></Link>)}
+            {todayActions.length === 0 ? <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50 p-6 text-center"><CheckCircle2 className="mx-auto size-6 text-emerald-600" /><p className="mt-2 text-sm font-bold text-emerald-800">Tout est à jour</p></div> : todayActions.map((task) => <Link href={task.href} key={`${task.href}-${task.title}`} className="focus-ring flex items-start gap-3 rounded-xl border border-transparent p-3 text-left transition hover:border-white/[0.07] hover:bg-surface/[0.025]"><span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-surface/[0.04]"><task.icon className={`size-4 ${task.color}`} /></span><span className="min-w-0"><span className="block text-xs font-semibold text-zinc-200">{task.title}</span><span className="mt-1 block text-[11px] text-zinc-600">{task.detail}</span></span><ChevronRight className="ml-auto mt-2 size-3.5 text-zinc-700" /></Link>)}
           </CardContent>
         </Card>
       </section>
 
       <Card>
-        <CardHeader className="flex-wrap"><div><h2 className="font-bold">Encaissements récents · {statisticsPeriod.label}</h2><p className="mt-1 text-xs text-zinc-500">Règlements du logiciel, classés par date de réception.</p></div><Link href="/prestations" className="text-xs font-semibold text-brand-600 hover:text-brand-700">Ouvrir les prestations</Link></CardHeader>
+        <CardHeader className="flex-wrap"><div><h2 className="font-bold">Encaissements récents · {statisticsPeriod.label}</h2></div><Link href="/prestations" className="text-xs font-semibold text-brand-600 hover:text-brand-700">Ouvrir les prestations</Link></CardHeader>
         <CardContent><ul aria-label="Derniers encaissements enregistrés" className="divide-y divide-line">
           {recentInterventionPayments.map((payment) => {
             const job = data.interventions.find((i) => i.id === payment.interventionId || (payment.invoiceId && i.invoiceId === payment.invoiceId));
@@ -272,15 +270,15 @@ function DashboardContent() {
 
       <section className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
         <Card>
-          <CardHeader><div><h2 className="font-bold">Alertes décisionnelles</h2><p className="mt-1 text-xs text-zinc-500">Des signaux, pas des décisions automatiques.</p></div></CardHeader>
+          <CardHeader><div><h2 className="font-bold">Alertes décisionnelles</h2></div></CardHeader>
           <CardContent className="grid gap-3">
             <div className="rounded-xl border border-amber-400/15 bg-amber-400/[0.055] p-4"><div className="flex items-center gap-2 text-sm font-semibold text-amber-200"><CalendarClock className="size-4" /> Charge de l’équipe · semaine en cours</div><p className="mt-2 text-xs leading-5 text-zinc-500">{fillRate === null ? "Aucune capacité hebdomadaire renseignée." : `${Math.round(fillRate * 100)} % de la capacité affectée aux prestations de lundi à dimanche, réalisations comprises.`}</p>{fillRate !== null && <Progress value={fillRate * 100} className="mt-3" />}</div>
-            <div className="rounded-xl border border-sky-400/15 bg-sky-400/[0.045] p-4"><div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><CheckCircle2 className="size-4" /> Suivi des avis</div><p className="mt-2 text-xs leading-5 text-zinc-500">{receivedReviews} avis reçu(s) sur {statisticsPeriod.label.toLocaleLowerCase("fr-FR")} pour un objectif de {reviewTarget}. Les prestations terminées sans avis peuvent encore être sollicitées.</p></div>
+            <div className="rounded-xl border border-sky-400/15 bg-sky-400/[0.045] p-4"><div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><CheckCircle2 className="size-4" /> Suivi des avis</div><p className="mt-2 text-xs leading-5 text-zinc-500">{receivedReviews} avis reçu(s) sur {statisticsPeriod.label.toLocaleLowerCase("fr-FR")} pour un objectif de {reviewTarget}.</p></div>
             <Link href="/entretiens" className={`focus-ring rounded-xl border p-4 transition hover:-translate-y-0.5 ${maintenanceRenewals.length ? "border-amber-300 bg-amber-50 hover:bg-amber-100/70" : "border-emerald-200 bg-emerald-50/70"}`}><div className={`flex items-center gap-2 text-sm font-semibold ${maintenanceRenewals.length ? "text-amber-800" : "text-emerald-800"}`}><BellRing className="size-4" /> Renouvellements d’entretien</div><p className="mt-2 text-xs leading-5 text-zinc-600">{maintenanceRenewals.length ? `${maintenanceRenewals.length} client(s) sont à relancer pour prolonger leur forfait de 6 mois ou 1 an.` : "Aucun forfait d’entretien n’arrive prochainement à échéance."}</p></Link>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><div><h2 className="font-bold">Activité récente</h2><p className="mt-1 text-xs text-zinc-500">Traçabilité des actions clés.</p></div></CardHeader>
+          <CardHeader><div><h2 className="font-bold">Activité récente</h2></div></CardHeader>
           <CardContent className="grid gap-1">
             {data.activities.slice(0, 6).map((item) => { const member = data.team.find((entry) => entry.id === item.actorId); return <div key={item.id} className="flex items-center gap-3 rounded-xl px-2 py-3"><Avatar label={member?.initials ?? "AD"} color={member?.color} size="sm" /><div className="min-w-0"><p className="truncate text-xs font-semibold text-zinc-200">{item.title}</p><p className="mt-0.5 truncate text-[11px] text-zinc-600">{item.description}</p></div><span className="ml-auto shrink-0 text-[10px] text-zinc-700">{formatDate(item.occurredAt, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div>; })}
           </CardContent>

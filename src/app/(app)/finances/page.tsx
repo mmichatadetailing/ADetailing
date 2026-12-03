@@ -98,13 +98,9 @@ function ExpenseEditor({ expense, onCancel, onSave }: { expense: Expense; onCanc
     <form className="grid gap-4" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Fréquence"><Select autoFocus value={recurrence} onChange={(event) => setRecurrence(event.target.value as Expense["recurrence"])}><option value="one_off">Ponctuelle</option><option value="monthly">Tous les mois</option><option value="annual">Tous les ans</option></Select></Field>
-        <Field label={isRecurringRevision ? "Date de début du nouveau montant" : recurrence === "one_off" ? "Date de la dépense" : "Première échéance"} hint={isRecurringRevision ? "Choisissez librement le jour exact d’application." : undefined}><Input type="date" min={isRecurringRevision ? expense.date.slice(0, 10) : undefined} value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+        <Field label={isRecurringRevision ? "Date de début du nouveau montant" : recurrence === "one_off" ? "Date de la dépense" : "Première échéance"}><Input type="date" min={isRecurringRevision ? expense.date.slice(0, 10) : undefined} value={date} onChange={(event) => setDate(event.target.value)} /></Field>
       </div>
-      <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs text-violet-800">
-        {isRecurringRevision
-          ? date ? `L’ancien montant de ${formatMoney(expense.amountIncludingTax)} restera valable jusqu’au ${formatDate(previousDateKey(date))}. Le nouveau montant commencera exactement le ${formatDate(date)}.` : "Choisissez la date exacte à laquelle le nouveau montant doit commencer."
-          : recurrence === "monthly" ? "Cette charge sera ajoutée automatiquement au total de chaque mois à cette date." : recurrence === "annual" ? "Cette charge sera ajoutée automatiquement au total du mois de cette échéance, chaque année." : "Cette charge ne sera comptée qu’une seule fois."}
-      </div>
+      {isRecurringRevision && date && <p className="text-xs text-zinc-600">Ancien tarif : {formatMoney(expense.amountIncludingTax)} jusqu’au {formatDate(previousDateKey(date))}.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Famille"><Select value={family} onChange={(event) => setFamily(event.target.value as Expense["family"])}><option value="fixed">Fixe</option><option value="variable">Variable</option><option value="investment">Investissement</option><option value="personal">Personnel</option></Select></Field>
         <Field label="Catégorie"><Input value={category} onChange={(event) => setCategory(event.target.value)} /></Field>
@@ -122,7 +118,6 @@ function ExpenseEditor({ expense, onCancel, onSave }: { expense: Expense; onCanc
         <Field label="Moyen de paiement"><Select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="">Non précisé</option>{Array.from(new Set([...expensePaymentMethods, ...(expense.paymentMethod && !isRecurringRevision ? [expense.paymentMethod] : [])])).map((method) => <option key={method}>{method}</option>)}</Select></Field>
         <Field label="Date du règlement"><Input required type="date" value={paidOn || date} onChange={(event) => setPaidOn(event.target.value)} /></Field>
       </div>}
-      {recurrence !== "one_off" && <p className="-mt-2 text-[11px] leading-5 text-zinc-500">La charge reste dans le prévisionnel. Cette estimation ne devient pas un règlement confirmé à la date prévue.</p>}
       <div className="flex justify-end gap-2 pt-2"><Button variant="ghost" onClick={onCancel}>Annuler</Button><Button type="submit"><Save className="size-4" /> {isRecurringRevision ? "Appliquer à partir de cette date" : "Enregistrer les modifications"}</Button></div>
     </form>
   );
@@ -207,9 +202,7 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Trésorerie & charges"
         title="Finances"
-        description="Consultez les échéances du mois, les charges réglées (espèces comprises) et les dépenses à venir."
         actions={<label className="grid gap-1 text-sm font-semibold"><span>Mois analysé</span>
           <Input className="w-[170px]" type="month" min="2000-01" max="2099-12" value={selectedMonth} onChange={(event) => { if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(event.target.value)) navigate(view, event.target.value); }} /></label>}
       />
@@ -235,27 +228,27 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
       {view === "month" && <>
       <section aria-label="Répartition des échéances du mois" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          {label:"Total des échéances", value:projectedExpenses, detail:"Charges ponctuelles et récurrentes", tone:"blue"},
-          {label:"Échéances réglées", value:confirmedDues, detail:"Un règlement est enregistré pour ces échéances", tone:"emerald"},
-          {label:"Dont prélèvements estimés", value:estimatedDebits, detail:"Inclus dans le reste à payer, sans règlement confirmé", tone:"amber"},
+          {label:"Total des échéances", value:projectedExpenses, tone:"blue"},
+          {label:"Échéances réglées", value:confirmedDues, tone:"emerald"},
+          {label:"Dont prélèvements estimés", value:estimatedDebits, tone:"amber"},
           {label:"Reste à payer", value:remainingExpenses, detail:formatMoney(monthSummary.due) + " échu · " + formatMoney(monthSummary.upcoming) + " à venir", tone:"violet"},
-        ].map((item) => <dl key={item.label} data-tone={item.tone} className="finance-metric"><dt>{item.label}</dt><dd>{formatMoney(item.value)}</dd><div className="mt-1 text-xs text-zinc-600">{item.detail}</div></dl>)}
+        ].map((item) => <dl key={item.label} data-tone={item.tone} className="finance-metric"><dt>{item.label}</dt><dd>{formatMoney(item.value)}</dd>{item.detail && <div className="mt-1 text-xs text-zinc-600">{item.detail}</div>}</dl>)}
       </section>
 
       {splitLegs.length > 0 && <aside aria-label="Virements groupés du mois" className="rounded-xl border border-line bg-surface p-4 text-sm">
         <h3 className="font-bold">Virements groupés du mois</h3><p className="mt-1">{formatMoney(splitTotal + splitDelta)} sortis de Qonto pour {formatMoney(splitTotal)} d’échéances réglées.</p>
-        {splitDelta !== 0 && <p className="mt-1 text-xs text-zinc-600">Écart de trésorerie : {formatMoney(splitDelta)}. Les tarifs des charges restent inchangés.</p>}
+        {splitDelta !== 0 && <p className="mt-1 text-xs text-zinc-600">Écart de trésorerie : {formatMoney(splitDelta)}.</p>}
       </aside>}
       {monthSummary.due > 0 && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600" />
-          <div><p className="text-sm font-bold">{formatMoney(monthSummary.due)} arrivé à échéance</p><p className="mt-1 text-xs text-amber-800">Ces charges sont bien incluses dans le total de {monthLabel}, mais aucun règlement n’est encore enregistré. Un débit Qonto correspondant sera rattaché automatiquement.</p></div>
+          <div><p className="text-sm font-bold">{formatMoney(monthSummary.due)} arrivé à échéance</p></div>
         </div>
       )}
 
       <Card>
         <CardHeader>
-          <div><h2 className="flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-orange-600" /> Échéances de {monthLabel}</h2><p className="mt-1 text-xs text-zinc-500">Le total additionne automatiquement les charges mensuelles, les annuelles dues ce mois-ci et les dépenses ponctuelles.</p></div>
+          <div><h2 className="flex items-center gap-2 font-bold"><CalendarClock className="size-4 text-orange-600" /> Échéances de {monthLabel}</h2></div>
           <Badge variant="orange">{monthSummary.occurrences.length} échéance(s) · {formatMoney(projectedExpenses)}</Badge>
         </CardHeader>
         <CardContent className="grid gap-2">
@@ -267,7 +260,7 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
               {canManage && expenseAccess(occurrence.expense).edit ? <Button size="sm" variant="secondary" onClick={() => setEditingExpense(occurrence.expense)}><Pencil className="size-3.5" /> {occurrence.expense.recurrence === "one_off" ? "Modifier" : "Modifier le tarif"}</Button> : null}
             </div>
           ))}
-          {monthSummary.occurrences.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-zinc-50 p-8 text-center"><ReceiptText className="mx-auto size-6 text-zinc-400" /><p className="mt-2 text-sm font-bold text-zinc-700">Aucune charge prévue</p><p className="mt-1 text-xs text-zinc-500">Aucune échéance enregistrée pour ce mois. Les charges synchronisées apparaîtront après leur import.</p></div>}
+          {monthSummary.occurrences.length === 0 && <div className="rounded-2xl border border-dashed border-line bg-zinc-50 p-8 text-center"><ReceiptText className="mx-auto size-6 text-zinc-400" /><p className="mt-2 text-sm font-bold text-zinc-700">Aucune charge prévue</p></div>}
         </CardContent>
       </Card>
 
@@ -275,7 +268,6 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
       {view === "forecast" && <>
       <Card><CardContent className="space-y-3 p-5">
         <h2 className="flex items-center gap-2 font-bold"><Repeat2 aria-hidden="true" className="size-4" /> Abonnements détectés · {monthLabel}</h2>
-        <p className="text-sm text-zinc-600">La mention « mensuel » confirme le rythme dès le premier débit. Sans fréquence précisée, une seule échéance est estimée en attendant un second débit cohérent. Seul un paiement enregistré compte comme réglé.</p>
         {subscriptions.length ? <ul className="divide-y divide-line" aria-label="Abonnements détectés">{subscriptions.map(({ expense, month, dueDate, amount, status }) => <li key={expense.id}>
           <Link href={expenseRegisterHref(expense.id, month)} className="focus-ring flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-3 hover:bg-brand-50">
             <span><strong className="block text-sm">{expense.supplier || expense.description}</strong><span className="text-xs text-zinc-500">Échéance du {formatDate(dueDate)} · {status === "paid" ? "Réglée" : "Non réglée"}</span></span>
@@ -283,13 +275,13 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
           </Link></li>)}</ul> : <p className="text-sm text-zinc-500">Aucun abonnement détecté avec une échéance ce mois-ci.</p>}
       </CardContent></Card>
       <section aria-label="Repères de prévision" className="grid gap-3 sm:grid-cols-2">
-        <dl data-tone="amber" className="finance-metric"><dt><WalletCards className="size-4" />Solde prévisionnel · {monthLabel}</dt><dd>{formatMoney(collected - projectedExpenses)}</dd><p>Encaissements enregistrés moins toutes les charges prévues du mois.</p></dl>
-        <dl data-tone="violet" className="finance-metric"><dt><Landmark className="size-4" />Trésorerie estimée aujourd’hui</dt><dd>{formatMoney(cash)}</dd><p>Inclut les prélèvements estimés. Hors solde : {formatMoney(toCollect)} restant à encaisser.</p></dl>
+        <dl data-tone="amber" className="finance-metric"><dt><WalletCards className="size-4" />Solde prévisionnel · {monthLabel}</dt><dd>{formatMoney(collected - projectedExpenses)}</dd></dl>
+        <dl data-tone="violet" className="finance-metric"><dt><Landmark className="size-4" />Trésorerie estimée aujourd’hui</dt><dd>{formatMoney(cash)}</dd><p>{formatMoney(toCollect)} restant à encaisser.</p></dl>
       </section>
       {cash < data.settings.cashSafetyBuffer && <p data-tone="amber" className="finance-metric flex items-center gap-2 text-sm"><ShieldCheck className="size-5 shrink-0" />L’estimation actuelle est sous le seuil de sécurité de {formatMoney(data.settings.cashSafetyBuffer)}.</p>}
       <Card>
         <CardHeader>
-          <div><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-violet-600" /> Prévision des 12 prochains mois</h2><p className="mt-1 text-xs text-zinc-500">Projection glissante à partir de {monthLabel}, recalculée dès qu’une charge est ajoutée ou modifiée.</p></div>
+          <div><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-violet-600" /> Prévision des 12 prochains mois</h2></div>
           <div className="text-right"><p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">Total prévu</p><p className="mt-1 text-lg font-extrabold text-zinc-900">{formatMoney(forecastTotal)}</p></div>
         </CardHeader>
         <CardContent>
@@ -308,17 +300,16 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
 
       <Card>
         <CardHeader>
-          <div><h2 className="flex items-center gap-2 font-bold"><Repeat2 className="size-4 text-violet-600" /> Structure des charges</h2><p className="mt-1 text-xs text-zinc-500">Les charges récurrentes sont automatiquement projetées à partir de leur première échéance.</p></div>
+          <div><h2 className="flex items-center gap-2 font-bold"><Repeat2 className="size-4 text-violet-600" /> Structure des charges</h2></div>
           <Badge>{new Set(data.expenses.filter((expense) => expense.recurrence !== "one_off" && !expense.endsAt).map((expense) => expense.seriesId ?? expense.id)).size} récurrentes</Badge>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-4"><p className="text-[10px] font-bold text-violet-700 uppercase">Équivalent mensuel récurrent</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recurring.monthlyEquivalent)}</p><p className="mt-1 text-[10px] text-zinc-500">Mensuel + annuel réparti sur 12 mois</p></div>
-            <div className="rounded-xl border border-orange-100 bg-orange-50/70 p-4"><p className="text-[10px] font-bold text-orange-700 uppercase">Engagement annuel récurrent</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recurring.annualCommitment)}</p><p className="mt-1 text-[10px] text-zinc-500">12 mensualités + échéances annuelles, hors simples estimations.</p></div>
-            <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4"><p className="text-[10px] font-bold text-sky-700 uppercase">Ponctuel · {monthLabel}</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(oneOff)}</p><p className="mt-1 text-[10px] text-zinc-500">Compté uniquement sur le mois choisi</p></div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4"><p className="text-[10px] font-bold text-emerald-700 uppercase">TVA récupérable · {monthLabel}</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recoverableVat)}</p><p className="mt-1 text-[10px] text-zinc-500">Calculée sur toutes les échéances du mois</p></div>
+            <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-4"><p className="text-[10px] font-bold text-violet-700 uppercase">Équivalent mensuel récurrent</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recurring.monthlyEquivalent)}</p></div>
+            <div className="rounded-xl border border-orange-100 bg-orange-50/70 p-4"><p className="text-[10px] font-bold text-orange-700 uppercase">Engagement annuel récurrent</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recurring.annualCommitment)}</p></div>
+            <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4"><p className="text-[10px] font-bold text-sky-700 uppercase">Ponctuel · {monthLabel}</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(oneOff)}</p></div>
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4"><p className="text-[10px] font-bold text-emerald-700 uppercase">TVA récupérable · {monthLabel}</p><p className="mt-2 text-xl font-bold text-zinc-900">{formatMoney(recoverableVat)}</p></div>
           </div>
-          <p className="mt-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-800">Le total prévu inclut toujours les échéances. L’option d’estimation déduit le prélèvement de la trésorerie estimée à sa date, sans l’enregistrer comme un paiement réel.</p>
         </CardContent>
       </Card>
 
@@ -335,7 +326,7 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
       {tab === "expenses" ? (
         <Card>
           <CardHeader className="flex-wrap gap-3">
-            <div><h2 className="font-bold">Charges & dépenses</h2><p className="mt-1 text-xs text-zinc-500">Toutes les périodes. Les montants liés à Qonto sont protégés ; un nouveau tarif récurrent conserve les anciens mois.</p></div>
+            <div><h2 className="font-bold">Charges & dépenses</h2></div>
             <div className="flex items-center gap-2"><Select aria-label="Filtrer par fréquence" className="w-[170px]" value={recurrenceFilter} onChange={(event) => setRecurrenceFilter(event.target.value as typeof recurrenceFilter)}><option value="all">Toutes les fréquences</option><option value="one_off">Ponctuelles</option><option value="monthly">Mensuelles</option><option value="annual">Annuelles</option></Select><Badge>{visibleExpenses.length} charge(s)</Badge></div>
           </CardHeader>
           <CardContent>
@@ -368,7 +359,7 @@ function FinancesContent({ selectedMonth, view, tab }: { selectedMonth: string; 
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold">{asset.name}</p><p className="mt-1 text-xs text-zinc-600">{asset.category} · {asset.supplier || "Fournisseur à définir"}</p></div><Badge variant={asset.status === "in_service" ? "green" : "yellow"}>{{to_buy:"À acheter",ordered:"Commandé",in_service:"En service",to_replace:"À remplacer",sold:"Vendu"}[asset.status]}</Badge></div>
                   <div className="mt-5 grid grid-cols-3 gap-3"><div><p className="text-[10px] text-zinc-600">Prix TTC</p><p className="mt-1 text-sm font-bold">{formatMoney(asset.priceIncludingTax)}</p></div><div><p className="text-[10px] text-zinc-600">Gain temps</p><p className="mt-1 text-sm font-bold">{asset.expectedTimeGainMinutes} min</p></div><div><p className="text-[10px] text-zinc-600">ROI estimé</p><p className="mt-1 text-sm font-bold text-emerald-700">{payback ? `${payback.toFixed(1)} mois` : "À compléter"}</p></div></div>
-                  <div className="mt-5 rounded-xl border border-sky-100 bg-sky-50 p-3"><p className="flex items-center gap-2 text-xs font-semibold text-sky-800"><Landmark className="size-3.5 text-sky-600" /> Hypothèses du ROI</p><p className="mt-2 text-[11px] leading-5 text-zinc-600">Revenu mensuel additionnel {formatMoney(asset.expectedMonthlyRevenue)} + valeur de 4 gains de temps mensuels {formatMoney(monthlyTimeValue)}, au taux cible de {formatMoney(data.settings.hourlyMarginTarget)}/h.</p></div>
+                  <div className="mt-5 rounded-xl border border-sky-100 bg-sky-50 p-3"><p className="flex items-center gap-2 text-xs font-semibold text-sky-800"><Landmark className="size-3.5 text-sky-600" /> Hypothèses du ROI</p><p className="mt-2 text-[11px] leading-5 text-zinc-600">Revenu mensuel : {formatMoney(asset.expectedMonthlyRevenue)} · Temps valorisé : {formatMoney(monthlyTimeValue)}/mois</p></div>
                 </CardContent>
               </Card>
             );

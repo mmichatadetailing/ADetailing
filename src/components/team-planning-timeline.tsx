@@ -184,7 +184,7 @@ export function TeamPlanningTimeline({
           <div className="sticky top-0 z-30 flex border-b border-line bg-surface/95 shadow-sm backdrop-blur-xl">
             <div className="sticky left-0 z-40 flex shrink-0 items-center gap-2 border-r border-line bg-surface px-4" style={{ width: RESOURCE_WIDTH }}>
               <CalendarDays className="size-4 text-brand-500" />
-              <div><p className="text-xs font-extrabold text-zinc-900">Collaborateurs</p><p className="text-[10px] text-zinc-500">Équipe & disponibilité</p></div>
+              <div><p className="text-xs font-extrabold text-zinc-900">Collaborateurs</p></div>
             </div>
             <div className="flex" style={{ width: timelineWidth }}>
               {days.map((day) => {
@@ -206,7 +206,7 @@ export function TeamPlanningTimeline({
 
           <div className="flex h-10 border-b border-contrast/10 bg-brand-50">
             <div className="sticky left-0 z-20 flex shrink-0 items-center border-r border-contrast/10 bg-brand-50 px-4 text-xs font-semibold text-zinc-200" style={{ width: RESOURCE_WIDTH }}>Équipe ADetailing</div>
-            <div className="flex items-center px-4 text-[10px] font-medium text-zinc-500" style={{ width: timelineWidth }}>{members.length} personne(s) affichée(s) · glissez une prestation pour modifier son horaire ou son affectation</div>
+            <div className="flex items-center px-4 text-[10px] font-medium text-zinc-500" style={{ width: timelineWidth }}>{members.length} personne(s) affichée(s)</div>
           </div>
 
           {members.map((member) => (
