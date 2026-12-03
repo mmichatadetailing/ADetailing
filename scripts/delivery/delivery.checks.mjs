@@ -1,3 +1,4 @@
+// Executed by Node's test runner (npm run test:delivery), separately from Vitest.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
