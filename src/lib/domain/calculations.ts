@@ -18,7 +18,7 @@ import type {
 
 const cents = (value: Decimal.Value): Money => new Decimal(value).toDecimalPlaces(0).toNumber();
 
-export type ExpenseSchedule = Pick<Expense, "date" | "endsAt" | "seriesId" | "recurrence" | "amountIncludingTax" | "paid" | "paidAt" | "settlements" | "paymentMethod" | "legacyRow" | "legacyId" | "qontoRecurrence">;
+export type ExpenseSchedule = Pick<Expense, "date" | "endsAt" | "seriesId" | "recurrence" | "amountIncludingTax" | "paid" | "paidAt" | "settlements" | "paymentMethod" | "legacyRow" | "legacyId" | "qontoRecurrence" | "excludedForecastMonths">;
 
 export type ExpenseOccurrenceStatus = "paid" | "due" | "upcoming";
 
@@ -159,18 +159,19 @@ export function forecastExpensePrice(expense: ExpenseSchedule, month: string, to
 export function expenseOccurrencesForMonth<T extends ExpenseSchedule>(expenses: T[], month: string, reference: Date | string = new Date(), register = paymentsByExpenseOccurrence(expenses)): ExpenseOccurrence<T>[] {
   const referenceDate = typeof reference === "string" ? reference : financialDateKey(reference.toISOString());
   return projectedExpensesForMonth(expenses, month)
-    .map((expense) => {
+    .flatMap((expense): ExpenseOccurrence<T>[] => {
       const dueDate = expenseOccurrenceDateKey(expense, month)!;
       const payment = register.get(expenseScheduleKey(expense))?.get(month);
       const isPaid = payment && payment.day <= referenceDate;
-      return {
+      if (!isPaid && expense.excludedForecastMonths?.includes(month)) return [];
+      return [{
         expense,
         month,
         dueDate,
         amount: payment && (isPaid || !expense.qontoRecurrence) ? payment.amount : forecastExpensePrice(expense, month, referenceDate),
         estimatedDebit: !payment && expense.recurrence !== "one_off" && expense.paid && dueDate <= referenceDate,
-        status: isPaid ? "paid" as const : dueDate <= referenceDate ? "due" as const : "upcoming" as const,
-      };
+        status: isPaid ? "paid" : dueDate <= referenceDate ? "due" : "upcoming",
+      }];
     })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
