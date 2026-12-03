@@ -43,7 +43,7 @@ jobs:
           command -v psql
       - uses: supabase/setup-cli@cd9b0fd6c9b461031b64e97090fcbdec9ba23711 # v1.6.1
         with:
-          version: 2.122.1
+          version: 2.110.0 # same CLI as the disposable database test (package-lock.json)
       - name: Vérifier et appliquer le lot autorisé
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
