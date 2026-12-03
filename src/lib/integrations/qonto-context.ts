@@ -45,7 +45,7 @@ export async function qontoContext(db: SupabaseClient, org: string) {
     const amount = rows.intervention_items.filter((item) => item.intervention_id === job.id).reduce((sum, item) => sum + Number(item.revenue_allocated_cents), 0) - paidFor("intervention_id", job.id);
     if (amount > 0) targets.push({ key: `intervention:${job.id}`, kind: "intervention", id: String(job.id), clientId: String(job.client_id), label: `Encaisser la prestation · ${clientNames(job.client_id)[0] ?? ""} · ${job.title}`, identities: clientNames(job.client_id), amount, date: String(job.start_at ?? job.created_at) });
   }
-  for (const invoice of rows.invoices.filter((invoice) => !invoice.archived_at && !["cancelled", "credit_note"].includes(String(invoice.status)))) {
+  for (const invoice of rows.invoices.filter((invoice) => !invoice.archived_at && invoice.payment_status !== "paid" && !["cancelled", "credit_note"].includes(String(invoice.status)))) {
     const linkedJobs = new Set(rows.interventions.filter((job) => job.invoice_id === invoice.id).map((job) => job.id));
     const alreadyPaid = rows.payments.filter((payment) => payment.invoice_id === invoice.id || linkedJobs.has(payment.intervention_id)).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
     const amount = Number(invoice.total_including_tax_cents) - alreadyPaid;
