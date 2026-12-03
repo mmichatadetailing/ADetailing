@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { readAllPages } from "./pagination";
+import { withExpenseForecastExclusions } from "@/lib/domain/expense-forecast-exclusions";
 import type {
   Activity,
   AppData,
@@ -158,7 +159,7 @@ export async function loadSupabaseAppData(supabase: SupabaseClient, user: User, 
     supabase.from("reviews").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }),
     activityQuery,
     messagesQuery,
-    supabase.from("app_settings").select("key,value").eq("organization_id", organizationId),
+    supabase.from("app_settings").select("key,value,location_id").eq("organization_id", organizationId),
     supabase.from("organization_invitations").select("id,pending_member_id,invited_first_name,invited_last_name,email,role,weekly_capacity_minutes,expires_at,accepted_at,revoked_at,created_at").eq("organization_id", organizationId).order("created_at", { ascending: false }),
   ].map(async (query) => {
     // Seul le flux d’activité est explicitement limité aux dernières actions.
@@ -296,10 +297,10 @@ export async function loadSupabaseAppData(supabase: SupabaseClient, user: User, 
     paidAt: optionalText(row, "paid_at"),
     paymentMethod: optionalText(row, "payment_method"),
   }));
-  const expenses: Expense[] = expenseRows.map((row) => ({
+  const expenses = withExpenseForecastExclusions(expenseRows.map((row): Expense => ({
     qontoRecurrence: row.qonto_recurrence === "estimated" || row.qonto_recurrence === "confirmed" || row.qonto_recurrence === "expired" ? row.qonto_recurrence : undefined,
     ...base(row), settlements: rows(row.expense_settlements).map((entry) => ({ id: text(entry, "id"), month: text(entry, "period_month").slice(0, 7), amount: number(entry, "amount_cents"), paidAt: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date(text(entry, "paid_at"))), bankTransactionId: text(entry, "bank_transaction_id"), ...(number(entry, "split_leg") ? { splitLeg: number(entry, "split_leg"), cashDelta: number(entry, "cash_delta_cents") } : {}) })), date: text(row, "expense_date"), endsAt: optionalText(row, "ends_on"), seriesId: optionalText(row, "series_id"), replacesExpenseId: optionalText(row, "replaces_expense_id"), family: text(row, "family", "variable") as Expense["family"], category: text(row, "category"), supplier: text(row, "supplier"), description: text(row, "description"), amountIncludingTax: number(row, "amount_including_tax_cents"), amountExcludingTax: number(row, "amount_excluding_tax_cents"), vatAmount: number(row, "vat_amount_cents"), vatRecoverable: bool(row, "vat_recoverable"), recurrence: text(row, "recurrence", "one_off") as Expense["recurrence"], allocatedMonth: text(row, "allocated_month").slice(0, 7), paid: bool(row, "paid"), paidAt: optionalText(row, "paid_at"), paymentMethod: optionalText(row, "payment_method"),
-  }));
+  })), settingRows);
   const assets: Asset[] = assetRows.map((row) => ({ ...base(row), name: text(row, "name"), category: text(row, "category"), status: text(row, "status", "to_buy") as Asset["status"], priority: text(row, "priority", "medium") as Asset["priority"], priceIncludingTax: number(row, "price_including_tax_cents"), expectedTimeGainMinutes: number(row, "expected_time_gain_minutes"), expectedMonthlyRevenue: number(row, "monthly_revenue_required_cents"), supplier: optionalText(row, "supplier"), commissionedAt: optionalText(row, "commissioned_on") }));
   const objectives: MonthlyObjective[] = objectiveRows.map((row) => ({ ...base(row), month: text(row, "month").slice(0, 7), revenueTarget: number(row, "revenue_target_cents"), interventionTarget: number(row, "intervention_target"), averageBasketTarget: number(row, "average_basket_target_cents"), hourlyMarginTarget: number(row, "hourly_margin_target_cents"), reviewTarget: number(row, "review_target"), note: optionalText(row, "note") }));
   const reviews: Review[] = reviewRows.map((row) => ({ ...base(row), clientId: text(row, "client_id"), interventionId: text(row, "intervention_id"), requestedAt: optionalText(row, "requested_at"), receivedAt: optionalText(row, "received_at"), rating: nullableNumber(row, "rating"), comment: optionalText(row, "comment"), url: optionalText(row, "url"), contentAuthorized: bool(row, "content_authorized") }));
