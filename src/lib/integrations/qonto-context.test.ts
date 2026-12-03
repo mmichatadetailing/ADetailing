@@ -10,6 +10,15 @@ function database(rows: Record<string, Row[]>) {
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-05T12:00:00Z")); });
 afterEach(() => vi.useRealTimers());
+it("ne propose que les factures actives non soldées ; un paiement antérieur reste rapprochable", async () => {
+  const invoice = {status:"issued", client_id:"client", total_including_tax_cents:8000, issued_at:"2026-08-01"};
+  const result = await qontoContext(database({
+    invoices:[{...invoice,id:"paid",payment_status:"paid"},{...invoice,id:"partial",payment_status:"partial"},
+      {...invoice,id:"credit",status:"credit_note",payment_status:"unpaid"},{...invoice,id:"void",status:"cancelled",payment_status:"unpaid"}],
+    payments:[{id:"receipt",invoice_id:"partial",amount_cents:1500,method:"Virement",paid_at:"2026-08-02"}],
+  }),"org");
+  expect(result.candidates.map(c=>[c.kind,c.id,c.amount])).toEqual([["payment","receipt",1500],["invoice","partial",6500]]);
+});
 it("réserve la charge apprise au rapprochement par compte, sans masquer un tarif ressaisi par un associé", async () => {
   const expense = {series_id:"s", expense_date:"2026-09-15", recurrence:"monthly", supplier:"Atlas", amount_including_tax_cents:2900};
   const result = await qontoContext(database({

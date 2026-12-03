@@ -17,6 +17,8 @@ beforeAll(async () => {
     create role anon; create role authenticated; create role service_role;
     create schema auth;
     create type public.intervention_status as enum ('to_schedule','scheduled','confirmed','in_progress','completed','cancelled');
+    create type public.invoice_status as enum ('imported','to_review','issued','cancelled','credit_note');
+    create type public.payment_status as enum ('unpaid','partial','paid','overdue');
     create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.actor',true),'')::uuid$$;
     create function auth.role() returns text language sql as $$select current_setting('app.member_role',true)$$;
     create function public.has_permission(target uuid, permission text) returns boolean language sql as $$select target::text=current_setting('app.org',true) and current_setting('app.member_role',true) in ('partner','admin')$$;
@@ -25,7 +27,7 @@ beforeAll(async () => {
     create table clients(id uuid primary key default gen_random_uuid(),organization_id uuid,archived_at timestamptz,location_id uuid,kind text,first_name text default '',last_name text default '',company text,notes text);
     create table organization_members(id uuid primary key,organization_id uuid,profile_id uuid,active boolean,role text);
     create table maintenance_contracts(id uuid primary key,organization_id uuid,client_id uuid,archived_at timestamptz);
-    create table invoices(id uuid primary key,organization_id uuid,total_including_tax_cents bigint,status text,archived_at timestamptz,client_id uuid);
+    create table invoices(id uuid primary key,organization_id uuid,total_including_tax_cents bigint,status public.invoice_status not null default 'imported',payment_status public.payment_status not null default 'unpaid',archived_at timestamptz,client_id uuid);
     create table interventions(id uuid primary key default gen_random_uuid(),organization_id uuid,status text,invoice_id uuid,maintenance_contract_id uuid,archived_at timestamptz,location_id uuid,client_id uuid,title text,start_at timestamptz,end_at timestamptz,planned_duration_minutes integer,actual_duration_minutes integer,notes text,created_by uuid);
     create table intervention_items(id uuid primary key default gen_random_uuid(),organization_id uuid,intervention_id uuid,revenue_allocated_cents bigint,label text,quantity numeric);
     create table intervention_workers(id uuid primary key default gen_random_uuid(),organization_id uuid,intervention_id uuid,profile_id uuid,pending_member_id uuid,planned_minutes integer,actual_minutes integer);
@@ -44,6 +46,7 @@ beforeAll(async () => {
   await db.exec(await readFile("supabase/migrations/202611210031_cash_expense_register.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/202611210032_qonto_credit_services.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/202611220033_qonto_monthly_subscriptions.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/202612030034_qonto_invoice_payment_status.sql", "utf8"));
 }, 30_000);
 afterAll(async () => { await db.close(); });
 beforeEach(async () => {
@@ -252,6 +255,29 @@ describe("virement groupé et deux échéances mensuelles", () => {
   });
 });
 
+describe("statut de règlement des factures lors d’un encaissement Qonto (034)", () => {
+  it.each(["justificatif", "payeur identifié"])("%s : préserve une facture ouverte puis comptabilise une seule fois après règlement", async (path) => {
+    await bank();
+    await db.exec("update qonto_connections set posting_from='2026-09-01'; set app.member_role='service_role'");
+    await db.query("update bank_transactions set counterparty='Client Exemple', attachment_count=$1, operation_type=$2 where id=$3",
+      [path === "justificatif" ? 1 : 0, path === "justificatif" ? "card_acquirer_payout" : "transfer", tx]);
+    await db.query("insert into invoices(id,organization_id,client_id,total_including_tax_cents,status,payment_status) values($1,$2,$3,37000,'issued','partial')", [period, org, user]);
+    const decision = JSON.stringify({action:"service",clientId:user,clientName:"Client Exemple"});
+    const post = () => path === "justificatif"
+      ? db.query<{r:{kind?:string;skipped?:boolean}}>("select register_qonto_service_credit($1,$2,11000,'2026-09-16','2026-09-16',$3) r", [org,tx,decision])
+      : db.query<{r:{kind?:string;skipped?:boolean}}>("select post_qonto_transaction($1,11000,'2026-09-16',$2) r", [tx,decision]);
+    expect((await post()).rows[0]!.r.kind).toBe("bank_only");
+    expect(await count("payments")).toBe(0);
+    await db.query("update invoices set payment_status='paid' where id=$1", [period]);
+    expect((await post()).rows[0]!.r.kind).toBe("service");
+    const repeat = (await post()).rows[0]!.r;
+    expect(path === "justificatif" ? repeat.kind === "existing" : repeat.skipped).toBe(true);
+    expect(await count("payments")).toBe(1);
+    expect((await db.query("select p.reference=b.remote_id as source, p.amount_cents=b.amount_cents as amount, p.paid_at=b.settled_at as date, j.status from bank_transactions b join payments p on p.id=b.payment_id join interventions j on j.id=p.intervention_id where b.id=$1", [tx])).rows)
+      .toEqual([{source:true,amount:true,date:true,status:"completed"}]);
+  });
+});
+
 describe("prestations depuis les crédits (migration 032)", () => {
   const register = async (decision: object, actor: string | null = null, organization = org, id = tx) =>
     (await db.query<{v:{kind?:string;skipped?:boolean;interventionId?:string}}>("select register_qonto_service_credit($1,$2,11000,'2026-09-16','2026-09-16',$3,$4) v",[organization,id,JSON.stringify(decision),actor])).rows[0]!.v;
@@ -340,6 +366,19 @@ describe("journal financier autonome (migration 029)", () => {
   }
   const post = async (id: string, decision: Record<string, unknown>, amount = 11000) =>
     (await db.query<{ result: { kind?: string; skipped?: boolean } }>("select post_qonto_transaction($1,$2,'2026-09-16',$3) result", [id,amount,JSON.stringify(decision)])).rows[0]!.result;
+  it("réutilise le client malgré accents et ordre nom/prénom", async () => {
+    await active(); await bank();
+    await db.query("update clients set first_name='Camille',last_name='Bérnard' where id=$1", [user]);
+    await db.query("update bank_transactions set counterparty='BERNARD CAMILLE' where id=$1", [tx]);
+    expect(await post(tx,{action:"service",clientName:"BERNARD CAMILLE"})).toEqual({kind:"service"});
+    expect(await count("clients")).toBe(1);
+  });
+  it("ne crée pas un nouveau règlement si le client a déjà un dossier ouvert", async () => {
+    await active(); await bank();
+    await db.query("update interventions set client_id=$1,status='scheduled' where id=$2", [user,job]);
+    expect(await post(tx,{action:"service",clientId:user,clientName:"Camille Bernard"})).toEqual({kind:"bank_only"});
+    expect(await count("payments")).toBe(0);
+  });
   it("intègre deux achats identiques sans confondre un second débit avec le rejeu du premier", async () => {
     await active(); await bank(tx, "debit"); await bank(secondTx, "debit");
     await db.exec("update bank_transactions set counterparty='Qonto',label='Abonnement Qonto'");
@@ -399,6 +438,7 @@ describe("journal financier autonome (migration 029)", () => {
   it("réserve les mutations automatiques au serveur et respecte une pause", async () => {
     await active(); await bank(); await db.exec("update qonto_connections set enabled=false");
     expect(await post(tx,{action:"defer",reason:"Identité absente"})).toEqual({skipped:true});
+    expect((await db.query("select has_function_privilege('service_role','automate_qonto_transaction(uuid,bigint,timestamptz,jsonb)','execute') as retired_entry_point")).rows[0]).toEqual({retired_entry_point:false});
     await db.exec("set role authenticated");
     await expect(post(tx,{action:"expense"})).rejects.toThrow("permission denied");
     await expect(db.query("select repair_qonto_postings($1)",[org])).rejects.toThrow("permission denied");
@@ -434,13 +474,6 @@ describe("création Qonto sans validation humaine dans PostgreSQL", () => {
     expect((await db.query("select status from bank_transaction_drafts")).rows[0]).toEqual({ status: "processed" });
     expect((await db.query<{ automated_at: string }>("select automated_at from bank_transactions")).rows[0]!.automated_at).toBeTruthy();
   });
-  it("réutilise le client malgré accents et ordre nom/prénom", async () => {
-    await automaticReady();
-    await db.query("update clients set first_name='Camille',last_name='Bérnard' where id=$1", [user]);
-    await db.query("update bank_transactions set counterparty='BERNARD CAMILLE' where id=$1", [tx]);
-    expect((await automate({ action: "service", clientName: "BERNARD CAMILLE" })).rows[0]!.result.kind).toBe("service");
-    expect(await count("clients")).toBe(1);
-  });
   it("crée une charge réglée sans inventer de TVA et sans doublon au rejeu", async () => {
     await automaticReady("debit");
     expect((await automate({ action: "expense" })).rows[0]!.result.kind).toBe("expense");
@@ -463,14 +496,11 @@ describe("création Qonto sans validation humaine dans PostgreSQL", () => {
     expect(await count("expenses")).toBe(1);
     expect(await count("expense_settlements")).toBe(1);
   });
-  it("laisse en exception un abonnement au montant différent ou un dossier client déjà ouvert", async () => {
+  it("laisse en exception un abonnement au montant différent", async () => {
     await automaticReady("debit");
     await db.query("update expenses set supplier='Camille Bernard',amount_including_tax_cents=10000 where id=$1", [expense]);
     expect((await automate({ action: "expense" })).rows[0]!.result.review).toBe(true);
     expect(await count("expenses")).toBe(1);
-    await db.query("update bank_transactions set side='credit' where id=$1", [tx]);
-    await db.query("update interventions set client_id=$1,status='scheduled' where id=$2", [user, job]);
-    expect((await automate({ action: "service", clientId: user, clientName: "Camille Bernard" })).rows[0]!.result.review).toBe(true);
     expect(await count("payments")).toBe(0);
   });
   it("ne reprend ni l’historique ni un brouillon modifié ou supprimé", async () => {
