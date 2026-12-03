@@ -94,6 +94,8 @@ test("seule la tête propriétaire testée est fusionnée ; pas de déploiement 
   assert.deepEqual(await mergeValidated(event,api),{merged:true,revision:merged,migrations:false});
   assert.deepEqual(calls.at(-1),{method:"PUT",path:"/pulls/3/merge",body:{sha:head,merge_method:"merge"}});
   assert.equal((await mergeValidated(event,fakeApi({files:[migration]}).api)).migrations,true);
+  const stop = await mergeValidated(event,fakeApi({files:[migration],sql:risky.sql}).api);
+  assert.equal(stop.reviewRequired,true); assert.equal(stop.merged,false);
 });
 test("échec, fork, contrôle absent, PR en brouillon, auteur différent, nouvelle révision ou nouvelle base : jamais de fusion", async () => {
   for (const patch of [{conclusion:"failure"},{event:"push"},{head_repository:{full_name:"other/repo"}},{path:"other.yml"}]) {

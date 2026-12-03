@@ -61,7 +61,7 @@ export async function mergeValidated(event, api, waitForChecks = async () => fal
   for (let page = 1; page <= Math.ceil(pr.changed_files / 100); page++) files.push(...await api(url + "/files?per_page=100&page=" + page));
   if (files.length !== pr.changed_files) return no("Liste de fichiers incomplète.");
   const reason = await inspectFiles(files, api, base);
-  if (reason) return no(reason);
+  if (reason) return { ...no(reason), reviewRequired:true };
   for (let attempt = 0; ; attempt++) {
     const [fresh, main] = await Promise.all([api(url),api("/git/ref/heads/main")]);
     if (!eligible(fresh) || main.object?.sha !== base || fresh.head.sha !== head || fresh.merge_commit_sha !== tested)
@@ -92,4 +92,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   console.log(message);
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, message + "\n");
   appendFileSync(process.env.GITHUB_OUTPUT, "migrations=" + Boolean(result.merged && result.migrations) + "\nrevision=" + (result.revision || "") + "\n");
+  if (result.reviewRequired) {
+    const request = "Melvyn : examen requis pour cette révision. Si des données ou des droits sont concernés, ton accord explicite est nécessaire avant tout envoi.";
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n" + request + "\n");
+    console.error(request);
+    process.exitCode = 1; // show the pending decision as a GitHub Actions failure, not a green merge
+  }
 }
