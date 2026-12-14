@@ -10,6 +10,23 @@ function database(rows: Record<string, Row[]>) {
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-11-05T12:00:00Z")); });
 afterEach(() => vi.useRealTimers());
+it("apprend un payeur pour un seul contrat à partir d’un encaissement lié, sans confondre visites, espèces ou payeur partagé", async () => {
+  const contract={id:"a",client_id:"client"};
+  const period={id:"old",contract_id:"a",status:"paid",amount_cents:5000};
+  const p={id:"p",maintenance_contract_id:"a",maintenance_billing_period_id:"old",method:"Virement",amount_cents:5000};
+  const b={id:"b",account_id:"iban-id",side:"credit",currency:"EUR",status:"completed",reconciliation:"matched",
+    operation_type:"transfer",counterparty:"Société payeuse",payment_id:"p",amount_cents:5000};
+  const rows={maintenance_contracts:[contract],maintenance_billing_periods:[period,{...period,id:"new",status:"due",due_on:"2026-11-02"}],
+    interventions:[{id:"visit",maintenance_contract_id:"a",status:"completed"}],payments:[p],bank_transactions:[b]};
+  const first=await qontoContext(database(rows),"org");
+  expect(first.candidates.map(c=>[c.kind,c.id,c.maintenancePayers])).toEqual([["maintenance","new",[JSON.stringify(["iban-id","societe payeuse"])]]]);
+  const shared=await qontoContext(database({...rows,maintenance_contracts:[contract,{...contract,id:"other"}],
+    maintenance_billing_periods:[...rows.maintenance_billing_periods,{...period,id:"other-old",contract_id:"other"}],
+    payments:[p,{...p,id:"p2",maintenance_contract_id:"other",maintenance_billing_period_id:"other-old"}],bank_transactions:[b,{...b,id:"b2",payment_id:"p2"}]}),"org");
+  expect(shared.candidates[0]?.maintenancePayers).toBeUndefined();
+  const paid=await qontoContext(database({...rows,maintenance_billing_periods:[period,{...period,id:"cash"}],payments:[p,{...p,id:"cash-payment",maintenance_billing_period_id:"cash",method:"Espèces"}]}),"org");
+  expect(paid.candidates).toHaveLength(0);
+});
 it("ne propose que les factures actives non soldées ; un paiement antérieur reste rapprochable", async () => {
   const invoice = {status:"issued", client_id:"client", total_including_tax_cents:8000, issued_at:"2026-08-01"};
   const result = await qontoContext(database({

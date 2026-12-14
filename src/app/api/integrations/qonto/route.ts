@@ -10,6 +10,7 @@ import { bankCashSummary } from "@/lib/domain/qonto-finance";
 import { syncQonto } from "@/lib/integrations/qonto-sync";
 import { declareQontoService } from "@/lib/integrations/qonto-automation";
 import { normalizeText } from "@/lib/utils";
+import { maintenanceCreditPageSize, type MaintenanceCredit } from "@/lib/domain/maintenance-bank";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -17,6 +18,10 @@ export const dynamic = "force-dynamic";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("connect"), login: z.string().trim().min(2).max(200).regex(/^[a-zA-Z0-9_-]+$/), secret: z.string().trim().min(8).max(500).regex(/^[^\r\n:]+$/), importSince: z.iso.date() }).strict(),
   z.object({ action: z.literal("sync") }),
+  z.object({ action: z.literal("link_maintenance"), periodId: z.uuid(), transactionId: z.uuid(),
+    expectedAmount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    expectedSettledAt: z.iso.datetime({ offset: true }), expectedVersion: z.iso.datetime({ offset: true }),
+    sourceJobId: z.uuid().nullable(), receiptId: z.uuid().nullable() }).strict(),
   z.object({ action: z.literal("settings"), enabled: z.boolean() }).strict(),
   z.object({ action: z.literal("disconnect") }),
   z.object({ action: z.literal("declare_service"), transactionId: z.uuid(), expectedAmount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -34,13 +39,31 @@ function failure(error: unknown) {
   const message = error instanceof z.ZodError ? "Les informations saisies sont invalides." : error instanceof Error ? error.message : "Opération Qonto impossible.";
   return NextResponse.json({ error: message }, { status: message === "Authentification requise." ? 401 : message.startsWith("Accès bancaire") ? 403 : 400 });
 }
+function maintenanceError(error: { code: string; message: string }) {
+  if (error.code === "P0001") return NextResponse.json({ error: error.message }, { status: 409 });
+  if (error.code === "PGRST202" || error.code === "42883") return NextResponse.json({ error: "Le rapprochement des entretiens n’est pas encore disponible sur cette base." }, { status: 503 });
+  return NextResponse.json({ error: "Le rapprochement n’a pas abouti. Actualisez l’échéance et réessayez." }, { status: 409 });
+}
 export async function GET(request: Request) {
   try {
     const { db, workspace } = await access();
+    const params = new URL(request.url).searchParams;
+    if (params.has("maintenancePeriod")) {
+      const periodId = z.uuid().parse(params.get("maintenancePeriod"));
+      const page = z.string().regex(/^\d{1,6}$/).transform(Number).parse(params.get("page") ?? "0");
+      const { data, error } = await db.rpc("link_qonto_maintenance_payment", {
+        target_org: workspace.organizationId, target_period: periodId, page_offset: page * maintenanceCreditPageSize,
+      });
+      if (error) return maintenanceError(error);
+      const result = data as {state: "offline" | "ready"; options: MaintenanceCredit[]; receipt: string | null; amount: number};
+      const body = result.state === "offline" ? { state: "offline" } : { state: "ready", amount: result.amount, receipt: result.receipt,
+        options: result.options.slice(0, maintenanceCreditPageSize).map(({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client }) =>
+          ({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client })), hasMore: result.options.length > maintenanceCreditPageSize };
+      return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const admin = createSupabaseAdminClient();
     const { data: connection, error } = await admin.from("qonto_connections").select("organization_name,accounts,import_since,enabled,posting_from,posting_pending,last_synced_at,last_error,window_to,credentials_encrypted,lease_until").eq("organization_id", workspace.organizationId).maybeSingle();
     if (error) throw new Error("Appliquez la migration Supabase Qonto avant de connecter votre compte.");
-    const params = new URL(request.url).searchParams;
     const period = params.get("period");
     if (period !== null) {
       if (!/^20\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(period)) throw new Error("Période bancaire invalide.");
@@ -62,8 +85,18 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   try {
-    const { workspace } = await access();
+    const { db, workspace } = await access();
     const input = schema.parse(await request.json());
+    if (input.action === "link_maintenance") {
+      const { data, error } = await db.rpc("link_qonto_maintenance_payment", {
+        target_org: workspace.organizationId, target_period: input.periodId, target_transaction: input.transactionId,
+        expected_amount: input.expectedAmount, expected_settled_at: input.expectedSettledAt, expected_version: input.expectedVersion,
+        expected_source_job: input.sourceJobId, expected_receipt: input.receiptId,
+      });
+      if (error) return maintenanceError(error);
+      if (data?.state !== "linked") return NextResponse.json({ error: "Aucun rapprochement confirmé." }, { status: 409 });
+      return NextResponse.json({ state: "linked" });
+    }
     const admin = createSupabaseAdminClient();
     if (input.action === "sync") return NextResponse.json(await syncQonto(admin, workspace.organizationId));
     if (input.action === "declare_service") return NextResponse.json(await declareQontoService(admin, workspace.organizationId, workspace.user.id, input));

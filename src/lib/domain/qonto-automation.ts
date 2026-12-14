@@ -1,5 +1,5 @@
 import { normalizeText } from "@/lib/utils";
-import { bankCandidateMatches, canReconcile, type BankCandidate, type BankTransaction } from "./banking";
+import { bankCandidateMatches, bankDate, canReconcile, maintenancePayerKey, type BankCandidate, type BankTransaction } from "./banking";
 import { bankFlow, expenseCategory, namedPayer } from "./qonto-finance";
 
 export interface AutomationClient { id: string; names: string[] }
@@ -60,6 +60,14 @@ export function qontoAutomationDecision(bank: BankTransaction, context: {
   }
   if (matches.length === 1) {
     const match = matches[0]!;
+    if (!selected && match.maintenancePeriodId && match.clientId) {
+      const payer = maintenancePayerKey(transaction);
+      const knownPayer = payer && match.maintenancePayers?.includes(payer);
+      const conflicts = context.clients.some(client => client.id !== match.clientId && client.names.some(name =>
+        mentions(transaction, [name]) && (!knownPayer || normalizeText(name) !== normalizeText(transaction.counterparty)
+          || context.candidates.some(c => c.clientId === client.id && c.kind !== "expense"))));
+      if (conflicts) return { action: "defer", reason: "Plusieurs identités possibles pour cet entretien. Vérifiez le payeur depuis l’échéance." };
+    }
     const competitors = peers.filter((other) => other.id === bank.id || bankCandidateMatches(other, [match]).length > 0);
     if (competitors.length === 1 && (selected ? match.clientId === selected.id : !entered)) return { action: "match", kind: match.kind, id: match.id, ...(match.month ? { month: match.month } : {}) };
   }
@@ -97,6 +105,14 @@ export function qontoAutomationDecision(bank: BankTransaction, context: {
   if (transaction.side === "debit") return { action: "expense", category: expenseCategory(transaction) };
   const clients = selected ? [selected] : entered ? [] : context.clients.filter((client) => mentions(transaction, client.names));
   if (clients.length > 1) return { action: "defer", reason: "Homonymes : aucune prestation attribuée arbitrairement. Rattachement réévalué automatiquement." };
+  // A known third-party payer paying a different amount, or an anonymous
+  // documented credit next to an installment, is not a new sale by default.
+  const payer = maintenancePayerKey(transaction);
+  if (!choice && context.candidates.some(c => c.maintenancePeriodId && (
+    (payer && c.maintenancePayers?.includes(payer)) ||
+    (c.amount === transaction.amount_cents && (!servicePayer(bank) || /\b(entretien|abonnement|paiements factures)\b/.test(normalizeText(bank.label + " " + bank.counterparty)))
+      && Math.abs(Date.parse(bankDate(c.date)) - Date.parse(bankDate(transaction.settled_at!))) <= 14 * 86_400_000))))
+    return { action: "defer", reason: "Paiement d’entretien possible. Vérifiez son affectation depuis l’échéance." };
   if (clients.length === 1) return { action: "service", clientId: clients[0]!.id, clientName: clients[0]!.names[0]! };
   const name = choice?.clientName?.trim() || servicePayer(bank);
   if (!name) {

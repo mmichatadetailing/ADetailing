@@ -14,10 +14,35 @@ beforeEach(() => { vi.clearAllMocks(); });
 it("interdit la banque aux employés avant tout accès privilégié", async () => {
   mocks.workspace.mockResolvedValue({ role: "employee" });
   expect((await GET(new Request("https://app.test/api/integrations/qonto"))).status).toBe(403);
-  for (const action of ["sync", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service"]) expect((await POST(request({ action }))).status).toBe(403);
+  expect((await GET(new Request("https://app.test/api/integrations/qonto?maintenancePeriod=10000000-0000-4000-8000-000000000001"))).status).toBe(403);
+  for (const action of ["sync", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service","link_maintenance"]) expect((await POST(request({ action }))).status).toBe(403);
   expect(mocks.admin).not.toHaveBeenCalled();
   expect(mocks.context).not.toHaveBeenCalled();
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+const installment = "10000000-0000-4000-8000-000000000001";
+it("liste les crédits éligibles par pages avec la session de l’associé, sans divulguer de métadonnées", async () => {
+  mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org",user:{id:"member"}});
+  mocks.rpc.mockResolvedValue({data:{state:"ready",amount:9900,receipt:null,options:Array.from({length:26},(_,i)=>({id:String(i),sensitive:"private"}))},error:null});
+  const res=await GET(new Request("https://app.test/api/integrations/qonto?maintenancePeriod="+installment+"&page=1"));
+  const out=await res.json(); expect(out.options).toHaveLength(25); expect(out.hasMore).toBe(true);
+  expect(JSON.stringify(out)).not.toContain("private"); expect(res.headers.get("Cache-Control")).toContain("no-store");
+  expect(mocks.rpc).toHaveBeenCalledWith("link_qonto_maintenance_payment",{target_org:"org",target_period:installment,page_offset:25});
+  expect(mocks.admin).not.toHaveBeenCalled();
+});
+it("n’accepte pas d’acteur ni d’entreprise imposés, transmet l’instantané, et ne masque pas un conflit", async () => {
+  mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org",user:{id:"member"}});
+  const input={action:"link_maintenance",periodId:installment,transactionId:installment,expectedAmount:9900,
+    expectedSettledAt:"2026-09-20T12:00:00+00:00",expectedVersion:"2026-09-21T12:00:00Z",sourceJobId:null,receiptId:null};
+  for (const extra of [{actor_id:"another"},{target_org:"other"},{expectedAmount:9900.1}]) expect((await POST(request({...input,...extra}))).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.rpc.mockResolvedValueOnce({data:null,error:{code:"P0001",message:"Le mouvement bancaire a changé."}});
+  expect((await POST(request(input))).status).toBe(409);
+  mocks.rpc.mockResolvedValueOnce({data:{state:"linked"},error:null});
+  expect(await (await POST(request(input))).json()).toEqual({state:"linked"});
+  expect(mocks.rpc).toHaveBeenCalledWith("link_qonto_maintenance_payment",{target_org:"org",target_period:installment,target_transaction:installment,
+    expected_amount:9900,expected_settled_at:input.expectedSettledAt,expected_version:input.expectedVersion,expected_source_job:null,expected_receipt:null});
+  expect(mocks.admin).not.toHaveBeenCalled();
 });
 it("ne laisse le navigateur choisir ni l’entreprise ni la décision bancaire", async () => {
   const input={action:"declare_service",transactionId:"10000000-0000-4000-8000-000000000001",title:"Nettoyage",expectedAmount:9900,
