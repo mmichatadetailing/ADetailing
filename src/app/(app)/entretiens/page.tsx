@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { FinanceState } from "@/components/banking/finance-state";
+import { MaintenancePaymentPicker, SyncMaintenanceButton, type MaintenanceLinkTarget } from "@/components/banking/maintenance-payment-sync";
 import { useFinanceAnchor } from "@/components/banking/use-finance-anchor";
 import { PageHeader } from "@/components/page-header";
 import { useWorkspace } from "@/components/workspace-provider";
@@ -47,6 +48,7 @@ import { useDemoStore, type MaintenanceContractInput } from "@/lib/demo/store";
 import { formatDate, formatMoney } from "@/lib/utils";
 import { paymentTimestamp } from "@/lib/domain/payment-date";
 import { financialDateKey } from "@/lib/domain/periods";
+import { isCashPaymentMethod } from "@/lib/domain/expense-ledger";
 
 const billingLabels = { monthly: "Paiement mensuel", annual: "Paiement annuel", prepaid: "Paiement unique" } as const;
 const statusLabels = { active: "Actif", paused: "En pause", ended: "Terminé" } as const;
@@ -231,6 +233,7 @@ export default function EntretiensPage() {
   const [editingContract, setEditingContract] = useState<MaintenanceContract | "new" | null>(null);
   const [deletingContract, setDeletingContract] = useState<MaintenanceContract | null>(null);
   const [paymentPeriod, setPaymentPeriod] = useState<MaintenanceBillingPeriod | null>(null);
+  const [bankTarget, setBankTarget] = useState<MaintenanceLinkTarget | null>(null);
   const [paymentDate, setPaymentDate] = useState(() => financialDateKey(new Date().toISOString()));
   const [paymentMethod, setPaymentMethod] = useState("Virement");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -416,13 +419,14 @@ export default function EntretiensPage() {
       </section>
 
       <Card>
-        <CardHeader><div><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-emerald-600" /> Échéancier des paiements</h2></div><div className="text-right"><p className="text-lg font-extrabold text-emerald-700">{formatMoney(collection.paid)}</p><p className="text-[10px] text-zinc-500">encaissé</p></div></CardHeader>
+        <CardHeader className="flex-wrap gap-3"><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-emerald-600" /> Échéancier des paiements</h2><div className="flex flex-wrap items-center gap-4">{mode === "supabase" && canManage && <SyncMaintenanceButton refresh={refresh} />}<div className="text-right"><p className="text-lg font-extrabold text-emerald-700">{formatMoney(collection.paid)}</p><p className="text-[10px] text-zinc-500">encaissé</p></div></div></CardHeader>
         <CardContent>
           <ul aria-label="Échéances des contrats" className="divide-y divide-line">
             {[...visibleBillingPeriods].sort((a, b) => b.dueOn.localeCompare(a.dueOn)).map((period) => {
               const contract = data.maintenanceContracts.find((item) => item.id === period.contractId);
               const client = data.clients.find((item) => item.id === contract?.clientId);
-              const bankLinked = data.payments.some((p) => p.maintenanceBillingPeriodId === period.id && p.bankLinked);
+              const receipt = data.payments.find(p => p.maintenanceBillingPeriodId === period.id);
+              const bankLinked = Boolean(receipt?.bankLinked);
               const status = maintenanceBillingState(period);
               const label = { paid: bankLinked ? "Encaissée · Qonto" : "Encaissement enregistré", cancelled: "Annulée", overdue: "En retard", due: "Échéance du jour", upcoming: "À venir" }[status];
               return <li id={`echeance-${period.id}`} key={period.id} tabIndex={-1} data-linked={linkedPeriod === period.id} className="finance-target grid gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(8rem,.55fr)_minmax(12rem,.8fr)] lg:items-center">
@@ -430,6 +434,8 @@ export default function EntretiensPage() {
                 <div><p className="font-bold tabular-nums">{formatMoney(period.amount)}</p><p className="text-xs text-zinc-500">Échéance du {formatDate(period.dueOn)}</p></div>
                 <div><FinanceState label={label} tone={status === "paid" ? "emerald" : status === "overdue" ? "rose" : status === "due" ? "amber" : status === "upcoming" ? "blue" : "neutral"} />
                   {period.status === "paid" && period.paidAt && <p className="mt-1 text-xs text-zinc-600">Reçu le {formatDate(period.paidAt)}</p>}
+                  {mode === "supabase" && canManage && contract && !bankLinked && status !== "cancelled" && !isCashPaymentMethod(receipt?.method ?? period.paymentMethod) &&
+                    <Button size="sm" variant="secondary" className="mt-2" disabled={busyId !== null} onClick={() => setBankTarget({id: period.id, client: clientName(client), contract: contract.title, dueOn: period.dueOn, amount: period.amount})}>Rattacher un paiement Qonto</Button>}
                   {canManage && !bankLinked && status !== "cancelled" && <div className="mt-1 flex flex-wrap gap-1"><Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => openPayment(period)}>{period.status === "paid" ? "Modifier le paiement" : "Saisir un paiement hors synchronisation"}</Button>{period.status === "paid" && <Button size="sm" variant="ghost" disabled={busyId !== null} onClick={() => setCancelingPeriod(period)}>Annuler le paiement</Button>}</div>}</div>
               </li>;
             })}
@@ -438,6 +444,7 @@ export default function EntretiensPage() {
         </CardContent>
       </Card>
 
+      {bankTarget && mode === "supabase" && canManage && <MaintenancePaymentPicker key={bankTarget.id} target={bankTarget} onClose={() => setBankTarget(null)} refresh={refresh} />}
       <Modal open={editingContract !== null} onClose={closeContract} title={editingContract === "new" ? "Créer un entretien mensuel" : "Modifier le contrat"} className="sm:max-w-4xl">
         {editingContract && <ContractForm key={editingContract === "new" ? "new" : editingContract.id} contract={editingContract === "new" ? undefined : editingContract} onCancel={closeContract} onDirtyChange={setContractDirty} onBusyChange={setContractBusy} onSave={(input) => saveContract(editingContract === "new" ? undefined : editingContract, input)} />}
       </Modal>

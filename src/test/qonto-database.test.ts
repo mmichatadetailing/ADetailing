@@ -47,6 +47,11 @@ beforeAll(async () => {
   await db.exec(await readFile("supabase/migrations/202611210032_qonto_credit_services.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/202611220033_qonto_monthly_subscriptions.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/202612030034_qonto_invoice_payment_status.sql", "utf8"));
+  await db.exec(`alter table interventions add column quote_id uuid, add column vehicle_id uuid, add column created_at timestamptz not null default now(), add column updated_at timestamptz not null default now();
+    alter table intervention_items add column service_id uuid, add column created_at timestamptz not null default now(), add column updated_at timestamptz not null default now();
+    create table intervention_checklist_items(id uuid primary key default gen_random_uuid(), organization_id uuid, intervention_id uuid references interventions(id));
+    alter table maintenance_billing_periods add column due_on date default '2026-09-16';`);
+  await db.exec(await readFile("supabase/migrations/202612140035_qonto_maintenance_links.sql", "utf8"));
 }, 30_000);
 afterAll(async () => { await db.close(); });
 beforeEach(async () => {
@@ -69,6 +74,85 @@ async function reconcile(id: string, kind: string, target: string | null = null,
   return db.query("select reconcile_bank_transaction($1,$2,$3,$4)", [id, kind, target, month]);
 }
 async function count(table: string) { return (await db.query<{ count: number }>(`select count(*)::integer count from ${table}`)).rows[0]!.count; }
+
+describe("paiements Qonto des entretiens (035)", () => {
+  const member = () => db.query("insert into organization_members values($1,$2,$1,true,'partner')", [user,org]);
+  const contract = () => db.query("insert into maintenance_contracts(id,organization_id,client_id) values($1,$2,$3)", [job,org,user]);
+  const list = async () => (await db.query<{r:{state:string;options:{id:string;source_job:string|null}[];receipt:string|null}}>(
+    "select link_qonto_maintenance_payment($1,$2) r",[org,period])).rows[0]!.r;
+  const attach = (source: string|null = null, receipt: string|null = null, id=tx) =>
+    db.query("select link_qonto_maintenance_payment($1,$2,id,amount_cents,settled_at,remote_updated_at,$4,$5) from bank_transactions where id=$3", [org,period,id,source,receipt]);
+  const money = async () => (await db.query("select id,paid_at,amount_cents::int,method from payments order by id")).rows;
+  const autoService = async () => {
+    await db.exec("set app.member_role='service_role'; set app.actor=''; update qonto_connections set posting_from='2026-06-24'");
+    await bank(tx,"credit",66000);
+    await db.query("update bank_transactions set counterparty='Payeur exemple',label='Versement exemple' where id=$1",[tx]);
+    const posted = await db.query<{r:{kind:string}}>("select post_qonto_transaction(id,amount_cents,settled_at,$2::jsonb) r from bank_transactions where id=$1",[tx,JSON.stringify({action:"service",clientName:"Payeur exemple"})]);
+    expect(posted.rows[0]!.r.kind).toBe("service");
+    await db.exec(`set app.member_role='partner'; set app.actor='${user}'`);
+    return (await db.query<{id:string}>("select intervention_id id from payments")).rows[0]!.id;
+  };
+  beforeEach(async () => { await member(); });
+  it("solde un forfait sur sa seule échéance ; double clic, second virement et autres visites ne créent pas de revenu supplémentaire", async () => {
+    await contract(); await bank(tx,"credit",66000); await bank(secondTx,"credit",66000);
+    await db.query("insert into interventions(organization_id,maintenance_contract_id,status) select $1,$2,'scheduled' from generate_series(1,6)",[org,job]);
+    expect(await list()).toMatchObject({state:"ready",options:[{source_job:null},{source_job:null}]});
+    await attach(); await attach();
+    await expect(attach(null,null,secondTx)).rejects.toThrow("règlement incompatible");
+    expect(await money()).toMatchObject([{amount_cents:66000,method:"Virement Qonto"}]);
+    expect((await db.query("select status,paid_at::date::text as paid_day from maintenance_billing_periods")).rows).toEqual([{status:"paid",paid_day:"2026-09-16"}]);
+    expect((await db.query("select count(*)::int n from interventions where status='scheduled'")).rows).toEqual([{n:6}]);
+  });
+  it("rattache le règlement déjà saisi sans le modifier, mais jamais un règlement espèces", async () => {
+    await contract(); await bank(tx,"credit",66000);
+    await db.query("insert into payments(id,organization_id,maintenance_contract_id,maintenance_billing_period_id,amount_cents,method,paid_at) values($1,$2,$3,$4,66000,'Espèces','2026-09-14')",[user,org,job,period]);
+    await db.exec("update maintenance_billing_periods set status='paid',paid_at='2026-09-14'");
+    await expect(attach(null,user)).rejects.toThrow("incompatible");
+    await db.exec("update payments set method='Chèque'");
+    expect((await list()).receipt).toBe(user);
+    const before = await money(); await attach(null,user); await attach(null,user);
+    expect(await money()).toEqual(before);
+    expect((await db.query("select payment_id,created_entry from bank_transactions")).rows).toEqual([{payment_id:user,created_entry:false}]);
+  });
+  it("déplace le même encaissement de la prestation automatique et maintient les protections et l’annulation par la banque", async () => {
+    const src = await autoService(); await contract();
+    expect((await list()).options).toMatchObject([{id:tx,source_job:src}]);
+    const before = await money(); await attach(src); await attach(src);
+    expect(await money()).toEqual(before);
+    expect((await db.query("select intervention_id,maintenance_billing_period_id from payments")).rows).toEqual([{intervention_id:null,maintenance_billing_period_id:period}]);
+    expect((await db.query("select status from interventions where id=$1",[src])).rows[0]).toEqual({status:"cancelled"});
+    expect((await db.query("select maintenance_reassignment->>'actor' actor, maintenance_reassignment->>'fromJob' src from bank_transactions")).rows).toEqual([{actor:user,src}]);
+    await expect(db.exec("update payments set paid_at=now()")).rejects.toThrow();
+    await db.exec("update bank_transactions set status='reversed',remote_updated_at=now()");
+    await db.query("select repair_qonto_postings($1)",[org]);
+    expect(await count("payments")).toBe(0);
+    expect((await db.query("select status from maintenance_billing_periods")).rows).toEqual([{status:"due"}]);
+  });
+  it.each(["update interventions set updated_at=now() where id=$1","update interventions set invoice_id=id where id=$1",
+    "insert into intervention_workers(intervention_id) values($1)","insert into intervention_checklist_items(intervention_id) values($1)",
+    "update intervention_items set label='Autre contenu' where intervention_id=$1",
+    "update bank_transactions set service_declared_by=$1"])("refuse la réaffectation d’une prestation déclarée, modifiée, facturée ou affectée (%s)", async edit => {
+    const src=await autoService(); await contract();
+    await db.query(edit,[edit.includes("service_declared_by") ? user : src]);
+    expect((await list()).options).toEqual([]);
+    await expect(attach(src)).rejects.toThrow("plus disponible");
+    expect(await money()).toHaveLength(1);
+    expect((await db.query("select status from maintenance_billing_periods")).rows).toEqual([{status:"due"}]);
+  });
+  it("refuse un mouvement changé, hors activité, en pause, hors organisation ou sans droit", async () => {
+    await contract(); await bank(tx,"credit",66000);
+    await expect(db.query("select link_qonto_maintenance_payment($1,$2,$3,66000,'2026-09-16','2026-09-15')",[org,period,tx])).rejects.toThrow("a changé");
+    await db.exec("update bank_transactions set label='Remboursement fournisseur'");
+    expect((await list()).options).toEqual([]); await expect(attach()).rejects.toThrow("plus disponible");
+    await db.exec("update qonto_connections set enabled=false"); expect((await list()).state).toBe("offline");
+    await expect(attach()).rejects.toThrow("réactivez");
+    await expect(db.query("select link_qonto_maintenance_payment($1,$2)",[user,period])).rejects.toThrow("réservée");
+    await db.exec("set role authenticated"); expect((await list()).state).toBe("offline");
+    await db.exec("reset role; update organization_members set role='employee'; set role authenticated"); await expect(list()).rejects.toThrow("réservée");
+    await db.exec("reset role; set role anon"); await expect(list()).rejects.toThrow("permission denied");
+    await db.exec("reset role"); expect(await count("payments")).toBe(0);
+  });
+});
 
 describe("mensualités détectées : registre, prévision et rapprochement (033)", () => {
   const refresh = () => db.query("select refresh_qonto_subscriptions($1)", [org]);

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BankCandidate, BankTransaction } from "@/lib/domain/banking";
-import { bankDate } from "@/lib/domain/banking";
+import { bankDate, maintenancePayerKey } from "@/lib/domain/banking";
 import { historicalRecurringPayment, isCashPaymentMethod } from "@/lib/domain/expense-ledger";
 import { isInternalLedgerHistory } from "@/lib/domain/ledger-history";
 import { projectedExpensesForMonth, expenseOccurrenceDateKey } from "@/lib/domain/calculations";
@@ -30,15 +30,37 @@ export async function qontoContext(db: SupabaseClient, org: string) {
       group_size: group ? groupSizes.get(group.id) : undefined, group_note: group ? String(group.note) : undefined };
   }) as unknown as BankTransaction[];
   const linked = new Set(transactions.filter((tx) => tx.payment_id).map((tx) => tx.payment_id));
+  const periods = new Map(rows.maintenance_billing_periods.map(period => [String(period.id), period]));
+  const receipts = new Map(rows.payments.map(payment => [String(payment.id), payment]));
+  const periodReceipts = new Set(rows.payments.map(payment => payment.maintenance_billing_period_id).filter(Boolean));
+  const payerOwners = new Map<string, Set<string>>();
+  for (const tx of transactions) {
+    if (tx.reconciliation !== "matched" || tx.status !== "completed" || tx.currency !== "EUR" || !tx.payment_id || tx.reconciliation_group_id) continue;
+    const payer = maintenancePayerKey(tx);
+    const payment = receipts.get(tx.payment_id);
+    const period = periods.get(String(payment?.maintenance_billing_period_id));
+    if (!payer || !period || !payment || period.status !== "paid" || payment.maintenance_contract_id !== period.contract_id
+      || isCashPaymentMethod(String(payment.method ?? "")) || Number(payment.amount_cents) !== tx.amount_cents) continue;
+    const owners = payerOwners.get(payer) ?? new Set<string>();
+    owners.add(String(period.contract_id));
+    payerOwners.set(payer, owners);
+  }
+  const contractPayers = new Map<string, string[]>();
+  for (const [payer, owners] of payerOwners) if (owners.size === 1) {
+    for (const id of owners) contractPayers.set(id, [...(contractPayers.get(id) ?? []), payer]);
+  }
   const clientNames = (id: unknown) => clients.get(String(id)) ?? [];
   for (const payment of rows.payments) {
     if (linked.has(String(payment.id)) || isCashPaymentMethod(String(payment.method ?? ""))) continue;
     const job = jobs.get(String(payment.intervention_id));
     const invoice = invoices.get(String(payment.invoice_id));
     const contract = contracts.get(String(payment.maintenance_contract_id));
+    if (payment.maintenance_billing_period_id && (!contract || contract.archived_at
+      || periods.get(String(payment.maintenance_billing_period_id))?.status !== "paid")) continue;
     const clientId = job?.client_id ?? invoice?.client_id ?? contract?.client_id;
     const names = clientNames(clientId);
-    targets.push({ key: `payment:${payment.id}`, kind: "payment", id: String(payment.id), clientId: clientId ? String(clientId) : undefined, documentReference: String(payment.reference ?? ""), label: `Paiement existant · ${names[0] ?? "Client"} · ${contract?.title ?? job?.title ?? invoice?.number ?? "Encaissement"}`, identities: [...names, String(invoice?.number ?? ""), String(payment.reference ?? "")], amount: Number(payment.amount_cents), date: String(payment.paid_at), historicalEligible: bankDate(String(payment.paid_at)) <= bankDate(new Date().toISOString()) });
+    targets.push({ key: `payment:${payment.id}`, kind: "payment", id: String(payment.id), clientId: clientId ? String(clientId) : undefined, documentReference: String(payment.reference ?? ""), label: `Paiement existant · ${names[0] ?? "Client"} · ${contract?.title ?? job?.title ?? invoice?.number ?? "Encaissement"}`, identities: [...names, String(invoice?.number ?? ""), String(payment.reference ?? "")], amount: Number(payment.amount_cents), date: String(payment.paid_at), historicalEligible: bankDate(String(payment.paid_at)) <= bankDate(new Date().toISOString()),
+      ...(contract && payment.maintenance_billing_period_id ? { maintenancePeriodId: String(payment.maintenance_billing_period_id), maintenancePayers: contractPayers.get(String(contract.id)) } : {}) });
   }
   const paidFor = (key: string, id: unknown) => rows.payments.filter((payment) => payment[key] === id).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
   for (const job of rows.interventions.filter((job) => !job.archived_at && job.status === "completed" && !job.maintenance_contract_id && !job.invoice_id)) {
@@ -53,8 +75,8 @@ export async function qontoContext(db: SupabaseClient, org: string) {
   }
   for (const period of rows.maintenance_billing_periods.filter((period) => period.status === "due")) {
     const contract = contracts.get(String(period.contract_id));
-    if (!contract || contract.archived_at) continue;
-    targets.push({ key: `maintenance:${period.id}`, kind: "maintenance", id: String(period.id), clientId: String(contract.client_id), label: `Encaisser l’entretien · ${clientNames(contract.client_id)[0] ?? ""} · échéance ${period.due_on}`, identities: clientNames(contract.client_id), amount: Number(period.amount_cents), date: String(period.due_on) });
+    if (!contract || contract.archived_at || periodReceipts.has(period.id)) continue;
+    targets.push({ key: `maintenance:${period.id}`, kind: "maintenance", id: String(period.id), maintenancePeriodId: String(period.id), maintenancePayers: contractPayers.get(String(contract.id)), clientId: String(contract.client_id), label: `Encaisser l’entretien · ${clientNames(contract.client_id)[0] ?? ""} · échéance ${period.due_on}`, identities: clientNames(contract.client_id), amount: Number(period.amount_cents), date: String(period.due_on) });
   }
   // A cash purchase cannot be the bank debit, even for the same supplier,
   // day and amount. Don't offer it to either live or historical matching.

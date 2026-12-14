@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { qontoAutomationDecision } from "./qonto-automation";
-import type { BankCandidate, BankTransaction } from "./banking";
+import { maintenancePayerKey, type BankCandidate, type BankTransaction } from "./banking";
 
 const tx: BankTransaction = { id: "tx", remote_id: "remote", account_name: "Compte", label: "Nettoyage voiture", counterparty: "Camille Bernard", reference: "", amount_cents: 11000, currency: "EUR", side: "credit", status: "completed", settled_at: "2026-01-15T12:00:00Z", emitted_at: "2026-01-15T12:00:00Z", operation_type: "transfer", reconciliation: "unmatched", payment_id: null, expense_id: null, expense_month: null, created_entry: false, ignored_reason: null };
 const candidate: BankCandidate = { key: "job:1", id: "job", kind: "intervention", label: "Prestation", identities: ["Camille Bernard"], amount: 11000, date: "2026-01-15" };
 const context = { transactions: [tx], candidates: [] as BankCandidate[], clients: [], blockers: [] };
 describe("intégration directe Qonto", () => {
+  it("retrouve le payeur déjà rapproché du contrat au montant exact, sur le même compte, jusqu’à 14 jours civils", () => {
+    const bank = {...tx, account_id:"main",counterparty:"Tiers Payeur",settled_at:"2026-01-15T23:30:00Z"};
+    const c = {...candidate, kind:"maintenance" as const, id:"echeance",clientId:"client",maintenancePeriodId:"echeance",
+      date:"2026-01-02", maintenancePayers:[maintenancePayerKey(bank)!]};
+    const decide = (b = bank, line = c) => qontoAutomationDecision(b,{...context,transactions:[b],candidates:[line]});
+    expect(decide()).toEqual({action:"match",kind:"maintenance",id:"echeance"});
+    expect(decide({...bank,amount_cents:10999}).action).toBe("defer");
+    expect(decide(bank,{...c,date:"2026-01-01"}).action).toBe("defer");
+    expect(decide({...bank,account_id:"other"}).action).not.toBe("match");
+    expect(maintenancePayerKey({...bank,counterparty:"SumUp Europe"})).toBeUndefined();
+    const formerShell = {id:"different",names:[bank.counterparty]};
+    expect(qontoAutomationDecision(bank,{...context,transactions:[bank],candidates:[c],clients:[formerShell]}).action).toBe("match");
+    expect(qontoAutomationDecision(bank,{...context,transactions:[bank],candidates:[c,{...candidate,clientId:"different",amount:22000}],clients:[formerShell]}).action).toBe("defer");
+    expect(qontoAutomationDecision(bank,{...context,transactions:[bank],candidates:[c,{...c,id:"next"}]}).action).toBe("defer");
+    expect(qontoAutomationDecision(bank,{...context,transactions:[bank,{...bank,id:"bis"}],candidates:[c]}).action).toBe("defer");
+  });
+  it("un crédit générique documenté proche d’une échéance ne devient pas une prestation supplémentaire", () => {
+    const bank={...tx,counterparty:"Paiements facturés",label:"Paiements en personne",attachment_count:1};
+    const c={...candidate,kind:"maintenance" as const,maintenancePeriodId:"period",date:"2026-01-02"};
+    expect(qontoAutomationDecision(bank,{...context,transactions:[bank],candidates:[c]}).action).toBe("defer");
+  });
   it("crée une prestation pour un nouveau nom bancaire et reconnaît un client existant", () => {
     expect(qontoAutomationDecision(tx, context)).toEqual({ action: "service", clientName: "Camille Bernard" });
     expect(qontoAutomationDecision(tx, { ...context, clients: [{ id: "client", names: ["Camille Bernard"] }] })).toMatchObject({ action: "service", clientId: "client" });

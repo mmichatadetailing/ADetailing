@@ -16,10 +16,14 @@ export interface BankCandidate {
   recurringSupplier?: string;
   documentReference?: string;
   clientId?: string;
+  maintenancePeriodId?: string;
+  /** Exact bank-account / payer pairs previously booked on this contract. */
+  maintenancePayers?: string[];
 }
 export interface BankTransaction {
   id: string;
   remote_id: string;
+  account_id?: string;
   account_name: string;
   label: string;
   counterparty: string;
@@ -71,19 +75,33 @@ export function canReconcile(transaction: BankTransaction) {
     && transaction.reconciliation === "unmatched" && !transaction.reconciliation_group_id && transaction.operation_type !== "internal_transfer";
 }
 
+export function maintenancePayerKey(tx: BankTransaction) {
+  if (!tx.account_id || tx.side !== "credit" || !["transfer", "income"].includes(tx.operation_type)) return undefined;
+  const payer = normalizeText(tx.counterparty);
+  if (payer.length < 5 || !/[a-z]{3}/.test(payer)
+    || /\b(stripe|sumup|paypal|adyen|qonto|paiements?|factures?|virements?|sepa|inconnu|terminal)\b/.test(payer)
+    || /^(client|payeur|tiers|particulier|entreprise)$/.test(payer)) return undefined;
+  return JSON.stringify([tx.account_id, payer]);
+}
+
 export function bankCandidateMatches(transaction: BankTransaction, candidates: BankCandidate[]) {
   if (!canReconcile(transaction)) return [];
   const text = ` ${normalizeText(`${transaction.label} ${transaction.counterparty} ${transaction.reference}`)} `;
   const date = new Date(transaction.settled_at ?? transaction.emitted_at).getTime();
+  const payer = maintenancePayerKey(transaction);
+  const day = Date.parse(bankDate(transaction.settled_at!));
   return candidates.filter((candidate) => {
     if ((transaction.side === "debit") !== (candidate.kind === "expense")) return false;
     if (candidate.amount !== transaction.amount_cents) return false;
-    const days = Math.abs(date - new Date(candidate.date).getTime()) / 86_400_000;
-    return Number.isFinite(days) && days <= (candidate.kind === "expense" ? 10 : 7)
-      && candidate.identities.some((identity) => {
+    const maintenance = candidate.kind === "maintenance" || Boolean(candidate.maintenancePeriodId);
+    const days = maintenance
+      ? Math.abs(day - Date.parse(bankDate(candidate.date))) / 86_400_000
+      : Math.abs(date - new Date(candidate.date).getTime()) / 86_400_000;
+    return Number.isFinite(days) && days <= (candidate.kind === "maintenance" ? 14 : candidate.kind === "expense" ? 10 : 7)
+      && (Boolean(maintenance && payer && candidate.maintenancePayers?.includes(payer)) || candidate.identities.some((identity) => {
         const needle = normalizeText(identity);
         return needle.length >= 5 && text.includes(` ${needle} `);
-      });
+      }));
   });
 }
 
