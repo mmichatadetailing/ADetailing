@@ -431,7 +431,7 @@ export default function EntretiensPage() {
               const label = { paid: bankLinked ? "Encaissée · Qonto" : "Encaissement enregistré", cancelled: "Annulée", overdue: "En retard", due: "Échéance du jour", upcoming: "À venir" }[status];
               return <li id={`echeance-${period.id}`} key={period.id} tabIndex={-1} data-linked={linkedPeriod === period.id} className="finance-target grid gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(8rem,.55fr)_minmax(12rem,.8fr)] lg:items-center">
                 <div className="min-w-0"><p className="break-words font-semibold">{clientName(client)}</p><p className="mt-1 break-words text-sm text-zinc-600">{contract?.title}{contract && " · " + billingLabel(contract)}</p></div>
-                <div><p className="font-bold tabular-nums">{formatMoney(period.amount)}</p><p className="text-xs text-zinc-500">Échéance du {formatDate(period.dueOn)}</p></div>
+                <div><p className="font-bold tabular-nums">{formatMoney(period.amount)}{period.plannedAmount != null && " encaissés"}</p>{period.plannedAmount != null && <p className="text-xs text-zinc-600">Prévu : {formatMoney(period.plannedAmount)}</p>}<p className="text-xs text-zinc-500">Échéance du {formatDate(period.dueOn)}</p></div>
                 <div><FinanceState label={label} tone={status === "paid" ? "emerald" : status === "overdue" ? "rose" : status === "due" ? "amber" : status === "upcoming" ? "blue" : "neutral"} />
                   {period.status === "paid" && period.paidAt && <p className="mt-1 text-xs text-zinc-600">Reçu le {formatDate(period.paidAt)}</p>}
                   {mode === "supabase" && canManage && contract && !bankLinked && status !== "cancelled" && !isCashPaymentMethod(receipt?.method ?? period.paymentMethod) &&

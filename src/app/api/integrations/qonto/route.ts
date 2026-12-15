@@ -22,6 +22,10 @@ const schema = z.discriminatedUnion("action", [
     expectedAmount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     expectedSettledAt: z.iso.datetime({ offset: true }), expectedVersion: z.iso.datetime({ offset: true }),
     sourceJobId: z.uuid().nullable(), receiptId: z.uuid().nullable() }).strict(),
+  z.object({ action: z.literal("settle_maintenance"), periodId: z.uuid(), transactionId: z.uuid(),
+    planned: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    settledAt: z.iso.datetime({ offset: true }), version: z.iso.datetime({ offset: true }),
+    sourceJob: z.uuid().nullable(), receipt: z.uuid().nullable(), acceptDifference: z.boolean() }).strict(),
   z.object({ action: z.literal("settings"), enabled: z.boolean() }).strict(),
   z.object({ action: z.literal("disconnect") }),
   z.object({ action: z.literal("declare_service"), transactionId: z.uuid(), expectedAmount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -51,14 +55,16 @@ export async function GET(request: Request) {
     if (params.has("maintenancePeriod")) {
       const periodId = z.uuid().parse(params.get("maintenancePeriod"));
       const page = z.string().regex(/^\d{1,6}$/).transform(Number).parse(params.get("page") ?? "0");
-      const { data, error } = await db.rpc("link_qonto_maintenance_payment", {
-        target_org: workspace.organizationId, target_period: periodId, page_offset: page * maintenanceCreditPageSize,
-      });
+      const args = { target_org: workspace.organizationId, target_period: periodId, page_offset: page * maintenanceCreditPageSize };
+      const manual = params.get("manual") === "1";
+      const { data, error } = manual ? await db.rpc("manual_qonto_maintenance_settlement", { ...args,
+        transaction_filter: z.uuid().nullable().parse(params.get("transaction")), search_query: z.string().max(160).parse(params.get("q") ?? "") })
+        : await db.rpc("link_qonto_maintenance_payment", args);
       if (error) return maintenanceError(error);
       const result = data as {state: "offline" | "ready"; options: MaintenanceCredit[]; receipt: string | null; amount: number};
       const body = result.state === "offline" ? { state: "offline" } : { state: "ready", amount: result.amount, receipt: result.receipt,
-        options: result.options.slice(0, maintenanceCreditPageSize).map(({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client }) =>
-          ({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client })), hasMore: result.options.length > maintenanceCreditPageSize };
+        options: result.options.slice(0, maintenanceCreditPageSize).map(({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client, amount_cents }) =>
+          ({ id, settled_at, version, counterparty, label, reference, source_job, source_title, source_client, amount_cents: manual ? amount_cents : result.amount })), hasMore: result.options.length > maintenanceCreditPageSize };
       return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
     }
     const admin = createSupabaseAdminClient();
@@ -87,6 +93,15 @@ export async function POST(request: Request) {
   try {
     const { db, workspace } = await access();
     const input = schema.parse(await request.json());
+    if (input.action === "settle_maintenance") {
+      const { periodId, transactionId, planned, amount, settledAt, version, sourceJob, receipt, acceptDifference } = input;
+      if (planned !== amount && !acceptDifference) return NextResponse.json({error:"Confirmez l’écart de montant."}, {status:400});
+      const {data,error} = await db.rpc("manual_qonto_maintenance_settlement",{ target_org:workspace.organizationId, target_period:periodId,
+        transaction_filter:transactionId, confirmation:{planned,amount,settledAt,version,sourceJob,receipt,acceptDifference} });
+      if (error) return maintenanceError(error);
+      if (data?.state !== "linked") return NextResponse.json({error:"Aucun rapprochement confirmé."},{status:409});
+      return NextResponse.json({state:"linked"});
+    }
     if (input.action === "link_maintenance") {
       const { data, error } = await db.rpc("link_qonto_maintenance_payment", {
         target_org: workspace.organizationId, target_period: input.periodId, target_transaction: input.transactionId,

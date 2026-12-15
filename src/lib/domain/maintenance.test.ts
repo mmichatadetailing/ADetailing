@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { dueMaintenanceAmount, isMaintenanceContractActive, maintenanceAnnualValue, maintenanceBillingState, maintenanceCollectionSummary, maintenanceMonthlyRevenue, maintenanceRenewalStatus, maintenanceSchedule, maintenanceTermEndDate, maintenanceWeekdayDate, nextMaintenanceVisit } from "./maintenance";
 
 describe("entretiens mensuels", () => {
+  it("affiche le prévu avant l’encaissement ajusté et uniquement le montant réel après", () => {
+    const period = {id:"p",organizationId:"org",locationId:"loc",contractId:"c",createdAt:"2026-09-01",updatedAt:"2026-10-10",
+      periodStart:"2026-09-01",dueOn:"2026-09-12",paidAt:"2026-10-10T12:00:00Z",status:"paid" as const,amount:9500,plannedAmount:9900};
+    const before = new Date("2026-09-30T12:00:00Z"), after = new Date("2026-10-11T12:00:00Z");
+    expect(dueMaintenanceAmount([period],before)).toBe(9900);
+    expect(maintenanceCollectionSummary([period],before)).toMatchObject({paid:0,overdue:9900,total:9900});
+    expect(dueMaintenanceAmount([period],after)).toBe(0);
+    expect(maintenanceCollectionSummary([period],after)).toMatchObject({paid:9500,overdue:0,total:9500});
+  });
   it("ne présente pas une échéance annulée comme payable et distingue l’échéance du jour", () => {
     const now = new Date(2026, 10, 16, 9);
     expect(maintenanceBillingState({ status: "cancelled", dueOn: "2026-10-01" }, now)).toBe("cancelled");

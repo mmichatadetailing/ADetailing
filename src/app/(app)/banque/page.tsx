@@ -21,6 +21,7 @@ import { Modal } from "@/components/ui/modal";
 import type { BankTransaction } from "@/lib/domain/banking";
 import { formatDate } from "@/lib/utils";
 import { BankJournalRow } from "@/components/banking/bank-journal-row";
+import { JournalMaintenancePicker } from "@/components/banking/journal-maintenance-picker";
 
 interface BankPayload {
   connection: null | { organization_name: string; accounts: Array<{ name: string; last4: string }>; import_since: string; enabled: boolean; posting_from: string; posting_pending: boolean; connected: boolean; last_synced_at?: string; last_error?: string; window_to?: string };
@@ -59,18 +60,19 @@ export default function BankPage() {
   return <BankWorkspacePage key={workspace?.organizationId ?? mode} />;
 }
 
-function JournalEntries({transactions, postingFrom, onDeclare}: {transactions: BankTransaction[]; postingFrom?: string; onDeclare: (tx: BankTransaction) => void}) {
+function JournalEntries({transactions, postingFrom, onDeclare, onMaintenance}: {transactions: BankTransaction[]; postingFrom?: string; onDeclare: (tx: BankTransaction) => void; onMaintenance?: (tx: BankTransaction) => void}) {
   const expenses = useDemoStore(s => s.expenses), payments = useDemoStore(s => s.payments);
   const interventions = useDemoStore(s => s.interventions), maintenanceContracts = useDemoStore(s => s.maintenanceContracts);
   const maintenanceBillingPeriods = useDemoStore(s => s.maintenanceBillingPeriods);
   const link = useMemo(() => journalLinks({expenses,payments,interventions,maintenanceContracts,maintenanceBillingPeriods}), [expenses,payments,interventions,maintenanceContracts,maintenanceBillingPeriods]);
-  return transactions.map(tx => <BankJournalRow key={tx.id} tx={tx} postingFrom={postingFrom} destination={link(tx)} onDeclare={onDeclare} />);
+  return transactions.map(tx => <BankJournalRow key={tx.id} tx={tx} postingFrom={postingFrom} destination={link(tx)} onDeclare={onDeclare} onMaintenance={onMaintenance} />);
 }
 
 function BankWorkspacePage() {
   const { mode, workspace, refresh } = useWorkspace();
   const router = useRouter();
   const [credit, setCredit] = useState<BankTransaction | null>(null);
+  const [maintenanceCredit, setMaintenanceCredit] = useState<BankTransaction | null>(null);
   const allowed = mode === "supabase" && Boolean(workspace?.canManageBusiness);
   const [data, setData] = useState<BankPayload | null>(null);
   const [error, setError] = useState("");
@@ -160,10 +162,12 @@ function BankWorkspacePage() {
         <div className="flex flex-wrap items-center justify-between gap-3"><div role="group" aria-label="Filtrer par sens" data-tone="teal" className="finance-nav">{([["all","Tous"],["credit","Entrées"],["debit","Sorties"]] as const).map(([id,label]) => <button key={id} type="button" className="focus-ring" aria-pressed={id === filter} onClick={() => { setFilter(id); setPage(0); }}>{label}</button>)}</div>
           <Input type="search" className="w-full sm:max-w-xs" aria-label="Rechercher une transaction" placeholder="Fournisseur, client, référence…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} /></div>
         {data.transactions.length === 0 && <div className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-zinc-500">{query || filter !== "all" ? <><p>Aucun mouvement ne correspond aux filtres.</p><Button variant="ghost" size="sm" onClick={() => { setQuery(""); setFilter("all"); setPage(0); }}>Effacer les filtres</Button></> : connection?.connected ? "Aucun mouvement importé sur la période d’historique." : "Aucun mouvement bancaire."}</div>}
-        {data.transactions.length > 0 && <JournalEntries transactions={data.transactions} postingFrom={connection?.posting_from} onDeclare={setCredit} />}
+        {data.transactions.length > 0 && <JournalEntries transactions={data.transactions} postingFrom={connection?.posting_from} onDeclare={setCredit} onMaintenance={connection?.connected && connection.enabled ? setMaintenanceCredit : undefined} />}
         {data.total > 50 && <div className="flex items-center justify-between gap-2 text-xs"><Button size="sm" variant="secondary" disabled={!page} onClick={() => setPage(page - 1)}>Précédent</Button>Page {page + 1} / {Math.ceil(data.total / 50)}<Button size="sm" variant="secondary" disabled={(page + 1)*50 >= data.total} onClick={() => setPage(page + 1)}>Suivant</Button></div>}
       </CardContent></Card>}
     </>}
+    {allowed && maintenanceCredit && <JournalMaintenancePicker key={maintenanceCredit.id} tx={maintenanceCredit}
+      onClose={() => setMaintenanceCredit(null)} refresh={async () => { await Promise.all([load(), refresh()]); }} />}
     {credit?.settled_at && <ServiceCreditForm key={credit.id} tx={credit} historical={isInternalLedgerHistory(credit.settled_at) || Boolean(connection && Date.parse(credit.settled_at) < Date.parse(connection.posting_from))} onClose={() => setCredit(null)}
       onSubmit={async details => {
         const result = await bankRequest({ action:"declare_service", transactionId:credit.id, expectedAmount:credit.amount_cents, expectedSettledAt:credit.settled_at, expectedVersion:credit.remote_updated_at, ...details });

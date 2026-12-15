@@ -31,3 +31,10 @@ it("montre les pièces réelles et l’action seulement pour un crédit disponib
   for (const patch of [{side:"debit"},{status:"pending"},{reconciliation:"matched",payment_id:"p"},{operation_type:"internal_transfer"},{label:"Remboursement"},{reconciliation_group_id:"g"}] as const)
     expect(row(patch)).not.toContain("Déclarer une prestation");
 });
+it("ouvre le choix d’entretien sur un crédit disponible ou une prestation automatique, jamais sur une sortie ou une échéance déjà liée", () => {
+  const row = (patch:Partial<BankTransaction>)=>renderToStaticMarkup(<BankJournalRow tx={{...tx,remote_updated_at:tx.settled_at!,...patch}} onMaintenance={()=>{}}/>);
+  expect(row({})).toContain("Associer à un entretien");
+  expect(row({reconciliation:"matched",posting_kind:"service",payment_id:"auto",created_entry:true})).toContain("Associer à un entretien");
+  for (const patch of [{reconciliation:"matched",posting_kind:"matched",payment_id:"p"},{side:"debit"},{status:"pending"},{currency:"USD"},
+    {label:"Remboursement"},{operation_type:"internal_transfer"},{reconciliation_group_id:"group"},{reconciliation:"matched",posting_kind:"service",payment_id:"auto",created_entry:true,service_declared:true}] as const) expect(row(patch)).not.toContain("Associer à un entretien");
+});

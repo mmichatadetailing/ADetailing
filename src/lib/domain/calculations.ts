@@ -358,7 +358,7 @@ export function clientRevenueMetrics(
   interventions: Intervention[],
   payments: Payment[],
   maintenanceContracts: Array<Pick<MaintenanceContract, "id" | "clientId">> = [],
-  maintenanceBillingPeriods: Array<Pick<MaintenanceBillingPeriod, "id" | "contractId"> & Partial<Pick<MaintenanceBillingPeriod, "status" | "amount" | "dueOn" | "paidAt">>> = [],
+  maintenanceBillingPeriods: Array<Pick<MaintenanceBillingPeriod, "id" | "contractId"> & Partial<Pick<MaintenanceBillingPeriod, "status" | "amount" | "plannedAmount" | "dueOn" | "paidAt">>> = [],
   reference = new Date(),
 ) {
   const clientInvoices = invoices.filter((invoice) => invoice.clientId === clientId);
@@ -405,7 +405,7 @@ export function clientRevenueMetrics(
         const state = maintenanceBillingState({ status: period.status, dueOn: period.dueOn, paidAt: period.paidAt }, reference);
         return state === "due" || state === "overdue";
       })
-      .reduce((sum, period) => sum + (period.amount ?? 0), 0);
+      .reduce((sum, period) => sum + (period.plannedAmount ?? period.amount ?? 0), 0);
 
   return {
     invoices: clientInvoices,
