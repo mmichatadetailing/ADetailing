@@ -14,6 +14,8 @@ import {
   Inbox,
   Menu,
   MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
   Repeat2,
   LogOut,
   Settings,
@@ -35,6 +37,7 @@ import { DataExport } from "./data-export";
 import { BrandLogo } from "./brand-logo";
 import { sectionTone } from "@/lib/navigation-colors";
 import { ThemeToggle } from "./theme-toggle";
+import { useSidebarPreference } from "./use-sidebar-preference";
 
 const groups = [
   {
@@ -106,6 +109,9 @@ function Navigation({ close }: { close?: () => void }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const { collapsed, toggle } = useSidebarPreference();
+  const sidebarAction = collapsed ? "Déplier le menu latéral" : "Replier le menu latéral";
+  const desktopToggleRef = useRef<HTMLButtonElement>(null);
   const mobileMenuRef = useRef<HTMLElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const { mode, workspace, switchOrganization, signOut } = useWorkspace();
@@ -115,6 +121,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!menuOpen) return;
     const previous = document.activeElement as HTMLElement | null;
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const desktopToggle = desktopToggleRef.current;
+    const closeOnDesktop = (event: MediaQueryListEvent) => { if (event.matches) setMenuOpen(false); };
     const release = lockBodyScroll();
     const controls = () => Array.from(mobileMenuRef.current?.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), select:not(:disabled)") ?? []);
     controls()[0]?.focus();
@@ -126,8 +135,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
+    desktop.addEventListener("change", closeOnDesktop);
     document.addEventListener("keydown", handler);
-    return () => { release(); document.removeEventListener("keydown", handler); previous?.focus({ preventScroll: true }); };
+    return () => {
+      release();
+      desktop.removeEventListener("change", closeOnDesktop);
+      document.removeEventListener("keydown", handler);
+      (desktop.matches ? desktopToggle : previous)?.focus({ preventScroll: true });
+    };
   }, [menuOpen]);
   useEffect(() => {
     if (!accountOpen) return;
@@ -138,9 +153,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
   }, [accountOpen]);
   return (
-    <div id="app-shell" data-tone={sectionTone(pathname)} className="min-h-screen lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
+    <div id="app-shell" data-tone={sectionTone(pathname)} className="min-h-screen lg:grid lg:grid-cols-[auto_minmax(0,1fr)]">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-xl focus:bg-surface focus:p-3 focus:shadow-lg">Aller au contenu</a>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[250px] border-r border-contrast/[0.08] bg-surface lg:flex lg:flex-col">
+      <aside id="desktop-sidebar" className={`sticky top-0 z-40 hidden h-dvh w-[250px] flex-col border-r border-contrast/[0.08] bg-surface ${collapsed ? "" : "lg:flex"}`}>
         <div className="flex h-[76px] items-center border-b border-white/[0.06] px-6"><Brand /></div>
         <Navigation />
         <div ref={accountRef} className="relative m-3">
@@ -154,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {menuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-black/30 backdrop-blur-sm" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
-          <aside ref={mobileMenuRef} role="dialog" aria-modal="true" aria-label="Navigation" className="glass relative flex h-full w-[86%] max-w-[310px] flex-col border-r border-white/10 shadow-[20px_0_60px_rgba(22,25,20,.16)]">
+          <aside id="mobile-sidebar" ref={mobileMenuRef} role="dialog" aria-modal="true" aria-label="Navigation" className="glass relative flex h-full w-[86%] max-w-[310px] flex-col border-r border-white/10 shadow-[20px_0_60px_rgba(22,25,20,.16)]">
             <div className="flex h-[70px] items-center justify-between border-b border-white/[0.06] px-5"><Brand /><Button variant="ghost" size="icon" aria-label="Fermer la navigation" onClick={() => setMenuOpen(false)}><X className="size-4" /></Button></div>
             <Navigation close={() => setMenuOpen(false)} />
             {mode === "supabase" && <div className="border-t border-line p-3"><p className="truncate px-3 py-2 text-xs font-semibold">{displayName}</p>{workspace && workspace.organizations.length > 1 && <label className="mb-2 grid gap-1 px-3 text-xs text-zinc-600">Entreprise active<select className="focus-ring min-h-10 w-full rounded-xl border border-line bg-surface px-2" value={workspace.organizationId} onChange={(event) => { setMenuOpen(false); void switchOrganization(event.target.value).catch((error) => toast.error(error instanceof Error ? error.message : "Changement impossible.")); }}>{workspace.organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>}<Button variant="ghost" onClick={() => void signOut()}><LogOut className="size-4" /> Se déconnecter</Button></div>}
@@ -164,7 +179,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0 lg:col-start-2">
         <header className="glass sticky top-0 z-30 flex h-[var(--app-header-height)] items-center gap-3 border-b border-white/[0.06] px-4  sm:px-6 lg:px-8">
-          <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu"><Menu className="size-5" /></Button>
+          <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu" aria-expanded={menuOpen} aria-controls={menuOpen ? "mobile-sidebar" : undefined}><Menu className="size-5" /></Button>
+          <Button ref={desktopToggleRef} variant="ghost" size="icon" className="hidden shrink-0 lg:inline-flex" aria-label={sidebarAction} title={sidebarAction} aria-expanded={!collapsed} aria-controls="desktop-sidebar" onClick={() => { setAccountOpen(false); toggle(); }}>
+            {collapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+          </Button>
           <GlobalSearch />
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <ThemeToggle />
