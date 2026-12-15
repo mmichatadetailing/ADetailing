@@ -53,6 +53,7 @@ export interface BankTransaction {
   remote_updated_at?: string;
   attachment_count?: number | null;
   service_declared_by?: string | null;
+  service_declared?: boolean;
   declared_service_client_id?: string | null;
   declared_service_title?: string | null;
 }

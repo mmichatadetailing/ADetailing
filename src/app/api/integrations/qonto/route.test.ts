@@ -15,12 +15,33 @@ it("interdit la banque aux employés avant tout accès privilégié", async () =
   mocks.workspace.mockResolvedValue({ role: "employee" });
   expect((await GET(new Request("https://app.test/api/integrations/qonto"))).status).toBe(403);
   expect((await GET(new Request("https://app.test/api/integrations/qonto?maintenancePeriod=10000000-0000-4000-8000-000000000001"))).status).toBe(403);
-  for (const action of ["sync", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service","link_maintenance"]) expect((await POST(request({ action }))).status).toBe(403);
+  for (const action of ["sync", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service","link_maintenance","settle_maintenance"]) expect((await POST(request({ action }))).status).toBe(403);
   expect(mocks.admin).not.toHaveBeenCalled();
   expect(mocks.context).not.toHaveBeenCalled();
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 const installment = "10000000-0000-4000-8000-000000000001";
+it("recherche sur tout le journal admissible et ne renvoie que le montant réel et les champs publics", async () => {
+  mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org"});
+  mocks.rpc.mockResolvedValue({data:{state:"ready",amount:9900,receipt:null,options:[{id:installment,amount_cents:9500,secret:"privé"}]},error:null});
+  const res=await GET(new Request("https://app.test/api/integrations/qonto?manual=1&maintenancePeriod="+installment+"&transaction="+installment+"&q=Dupont"));
+  expect(await res.json()).toMatchObject({amount:9900,options:[{id:installment,amount_cents:9500}]});
+  expect(mocks.rpc).toHaveBeenCalledWith("manual_qonto_maintenance_settlement",{target_org:"org",target_period:installment,transaction_filter:installment,search_query:"Dupont",page_offset:0});
+  expect(mocks.admin).not.toHaveBeenCalled();
+});
+it("exige un accord sur l’écart et confirme exclusivement la transaction, l’échéance et les montants sélectionnés", async () => {
+  mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org"});
+  const confirmation={planned:9900,amount:9500,settledAt:"2026-09-15T12:00:00Z",version:"2026-09-15T12:00:00Z",receipt:null,sourceJob:null,acceptDifference:true};
+  const input={action:"settle_maintenance",periodId:installment,transactionId:installment,...confirmation};
+  for (const patch of [{acceptDifference:false},{target_org:"other"},{amount:0}]) expect((await POST(request({...input,...patch}))).status).toBe(400);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.rpc.mockResolvedValueOnce({data:{state:"linked"},error:null});
+  expect(await (await POST(request(input))).json()).toEqual({state:"linked"});
+  expect(mocks.rpc).toHaveBeenCalledWith("manual_qonto_maintenance_settlement",{target_org:"org",target_period:installment,transaction_filter:installment,confirmation});
+  mocks.rpc.mockResolvedValueOnce({error:{code:"PGRST202"}});
+  expect((await POST(request(input))).status).toBe(503);
+  expect(mocks.admin).not.toHaveBeenCalled();
+});
 it("liste les crédits éligibles par pages avec la session de l’associé, sans divulguer de métadonnées", async () => {
   mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org",user:{id:"member"}});
   mocks.rpc.mockResolvedValue({data:{state:"ready",amount:9900,receipt:null,options:Array.from({length:26},(_,i)=>({id:String(i),sensitive:"private"}))},error:null});

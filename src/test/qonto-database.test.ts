@@ -52,6 +52,7 @@ beforeAll(async () => {
     create table intervention_checklist_items(id uuid primary key default gen_random_uuid(), organization_id uuid, intervention_id uuid references interventions(id));
     alter table maintenance_billing_periods add column due_on date default '2026-09-16';`);
   await db.exec(await readFile("supabase/migrations/202612140035_qonto_maintenance_links.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261215164829_manual_maintenance_settlement.sql", "utf8"));
 }, 30_000);
 afterAll(async () => { await db.close(); });
 beforeEach(async () => {
@@ -82,7 +83,7 @@ describe("paiements Qonto des entretiens (035)", () => {
     "select link_qonto_maintenance_payment($1,$2) r",[org,period])).rows[0]!.r;
   const attach = (source: string|null = null, receipt: string|null = null, id=tx) =>
     db.query("select link_qonto_maintenance_payment($1,$2,id,amount_cents,settled_at,remote_updated_at,$4,$5) from bank_transactions where id=$3", [org,period,id,source,receipt]);
-  const money = async () => (await db.query("select id,paid_at,amount_cents::int,method from payments order by id")).rows;
+  const money = async () => (await db.query<{id:string;paid_at:Date;amount_cents:number;method:string}>("select id,paid_at,amount_cents::int,method from payments order by id")).rows;
   const autoService = async () => {
     await db.exec("set app.member_role='service_role'; set app.actor=''; update qonto_connections set posting_from='2026-06-24'");
     await bank(tx,"credit",66000);
@@ -93,6 +94,66 @@ describe("paiements Qonto des entretiens (035)", () => {
     return (await db.query<{id:string}>("select intervention_id id from payments")).rows[0]!.id;
   };
   beforeEach(async () => { await member(); });
+  const manual = (id: string | null, confirmation: object | null = null, search = "", target = period, workspace = org, offset=0) =>
+    db.query<{r:{state:string;options:{id:string;amount_cents:number}[]}}>("select manual_qonto_maintenance_settlement($1,$2,$3,$4,$5,$6) r",
+      [workspace,target,id,search,offset,confirmation && JSON.stringify(confirmation)]);
+  const snapshot = (amount: number, patch: object = {}) => ({planned:66000,amount,settledAt:"2026-09-16",version:"2026-09-16",
+    receipt:null,sourceJob:null,acceptDifference:true,...patch});
+  const balance = () => db.query("select status,amount_cents::int actual,qonto_planned_amount_cents::int planned from maintenance_billing_periods where id=$1",[period]).then(r=>r.rows[0]);
+  const reverse = () => db.exec("update bank_transactions set status='reversed',reconciliation='review'; select repair_qonto_postings('"+org+"')");
+  it.each([60995,70123])("solde seulement l’échéance sélectionnée au réel (%i centimes), sans paiement en double, puis rouvre au prévu si Qonto annule", async amount => {
+    await contract(); await bank(tx,"credit",amount); await bank(secondTx,"credit",66000);
+    await db.query("insert into maintenance_billing_periods(id,organization_id,contract_id,amount_cents,status) values($1,$2,$3,66000,'due')",[expense,org,job]);
+    expect((await manual(null)).rows[0]!.r.options.map(x=>x.id)).toEqual([secondTx,tx]);
+    expect((await manual(tx)).rows[0]!.r.options.map(x=>x.amount_cents)).toEqual([amount]);
+    await expect(manual(tx,snapshot(amount,{acceptDifference:false}))).rejects.toThrow("Confirmez l’écart");
+    await expect(manual(tx,snapshot(amount,{planned:65000}))).rejects.toThrow("a changé");
+    expect(await count("payments")).toBe(0);
+    await manual(tx,snapshot(amount)); await manual(tx,snapshot(amount));
+    await expect(manual(secondTx,snapshot(66000))).rejects.toThrow("règlement incompatible");
+    expect(await money()).toMatchObject([{amount_cents:amount}]);
+    expect(await balance()).toEqual({status:"paid",actual:amount,planned:66000});
+    expect((await db.query("select status,amount_cents::int amount from maintenance_billing_periods where id=$1",[expense])).rows[0]).toEqual({status:"due",amount:66000});
+    await reverse(); expect(await balance()).toEqual({status:"due",actual:66000,planned:null});
+    expect(await count("payments")).toBe(0);
+  });
+  it("réutilise le paiement manuel isolé, restaure sa valeur si la banque annule et préserve sa date", async () => {
+    await contract(); await bank(tx,"credit",69000);
+    await db.query("insert into payments(id,organization_id,maintenance_contract_id,maintenance_billing_period_id,amount_cents,paid_at,method) values($1,$2,$3,$4,66000,'2026-09-14','Virement')",[user,org,job,period]);
+    await db.exec("update maintenance_billing_periods set status='paid',paid_at='2026-09-14',payment_method='Virement'");
+    const before=await money();
+    await manual(tx,snapshot(69000,{receipt:user}));
+    expect(await money()).toEqual([{...before[0],amount_cents:69000}]);
+    await reverse(); expect(await money()).toEqual(before); expect(await balance()).toEqual({status:"paid",actual:66000,planned:null});
+  });
+  it("réaffecte une prestation automatique au réel sans dupliquer sa recette, et annule toute modification pour un choix périmé", async () => {
+    await contract(); const src=await autoService(); const before=await money();
+    await db.exec("update maintenance_billing_periods set amount_cents=70000");
+    await expect(manual(tx,snapshot(66000,{planned:70000,sourceJob:null}))).rejects.toThrow("plus disponible");
+    expect(await balance()).toEqual({status:"due",actual:70000,planned:null});
+    await manual(tx,snapshot(66000,{planned:70000,sourceJob:src})); expect(await money()).toEqual(before);
+    expect(await balance()).toEqual({status:"paid",actual:66000,planned:70000});
+  });
+  it("recherche aussi hors des premières pages et refuse les sources exclues, les espèces et les autres organisations", async () => {
+    await contract(); await bank(); await bank(secondTx,"credit",3100);
+    for (let i=0;i<27;i++) await bank("70000000-0000-4000-8000-"+String(i).padStart(12,"0"),"credit",66000);
+    await db.query("update bank_transactions set counterparty='Crédit Été',reference='REF-724' where id=$1",[secondTx]);
+    expect((await manual(null)).rows[0]!.r.options.some(o=>o.id===secondTx)).toBe(false);
+    expect((await manual(null,null,"",period,org,25)).rows[0]!.r.options.some(o=>o.id===secondTx)).toBe(true);
+    expect((await manual(null,null,"credit ete")).rows[0]!.r.options.map(x=>x.id)).toEqual([secondTx]);
+    expect((await manual(null,null,"REF-724")).rows[0]!.r.options.map(x=>x.id)).toEqual([secondTx]);
+    await db.query("update bank_transactions set label='Remboursement fournisseur' where id=$1",[tx]);
+    expect((await manual(tx)).rows[0]!.r.options).toEqual([]);
+    await expect(manual(tx,snapshot(11000))).rejects.toThrow("plus disponible"); expect(await balance()).toEqual({status:"due",actual:66000,planned:null});
+    await expect(manual(secondTx,snapshot(3100), "",period,user)).rejects.toThrow("réservée");
+    await db.query("insert into payments(id,organization_id,maintenance_contract_id,maintenance_billing_period_id,amount_cents,method,paid_at) values($1,$2,$3,$4,66000,'Espèces','2026-09-14')",[user,org,job,period]);
+    await db.exec("update maintenance_billing_periods set status='paid'");
+    await expect(manual(secondTx,snapshot(3100,{receipt:user}))).rejects.toThrow("incompatible");
+    expect((await money())[0]).toMatchObject({amount_cents:66000,method:"Espèces"});
+    await db.exec("update organization_members set role='employee'; set role authenticated");
+    await expect(manual(null)).rejects.toThrow("réservée"); await expect(manual(tx,snapshot(11000))).rejects.toThrow("réservée");
+    await db.exec("reset role; set role anon"); await expect(manual(null)).rejects.toThrow("permission denied"); await db.exec("reset role");
+  });
   it("solde un forfait sur sa seule échéance ; double clic, second virement et autres visites ne créent pas de revenu supplémentaire", async () => {
     await contract(); await bank(tx,"credit",66000); await bank(secondTx,"credit",66000);
     await db.query("insert into interventions(organization_id,maintenance_contract_id,status) select $1,$2,'scheduled' from generate_series(1,6)",[org,job]);

@@ -17,7 +17,9 @@ type Row = Record<string, unknown>;
 const without = (record: object, keys: string[]): Row => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 const moneyKeys = new Set(["cashDelta", "billingAmount", "amount", "maximumAmount", "estimatedAmount", "unitPrice", "discount", "netAmount", "revenueAllocated", "productCost", "travelCost", "otherDirectCosts", "depositAmount", "amountIncludingTax", "amountExcludingTax", "vatAmount", "priceIncludingTax", "expectedMonthlyRevenue", "revenueTarget", "averageBasketTarget", "hourlyMarginTarget", "targetProductCost", "targetTravelCost", "targetHourlyMargin", "totalExcludingTax", "totalTax", "totalIncludingTax"]);
 const moneyFormat = '#,##0.00 "€";[Red]-#,##0.00 "€"';
+moneyKeys.add("plannedAmount");
 const labels: Record<string, string> = {
+  plannedAmount: "Montant initialement prévu (€)",
   cashDelta: "Écart de trésorerie du virement (€)", splitLeg: "Part du virement groupé",
   id: "Identifiant", organizationId: "ID entreprise", locationId: "ID établissement", createdAt: "Création", updatedAt: "Modification", legacyId: "ID historique", legacyRow: "Ligne historique",
   clientName: "Client", contractName: "Contrat", memberName: "Collaborateur", interventionName: "Prestation", clientId: "ID client", serviceId: "ID formule", invoiceId: "ID facture", quoteId: "ID devis", vehicleId: "ID véhicule", ownerId: "ID responsable", maintenanceContractId: "ID entretien", maintenanceBillingPeriodId: "ID échéance", interventionId: "ID prestation", contractId: "ID contrat",

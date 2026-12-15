@@ -234,11 +234,13 @@ Un débit ou un crédit corrigé ou annulé dans Qonto invalide son écriture au
 
 L’import quotidien (04 h UTC), ou **Entretiens mensuels → Échéancier des paiements → Synchroniser Qonto**, rapproche les crédits terminés en euros. Il faut un montant exact, un client identifiable et une seule échéance compatible à 14 jours près. Un payeur tiers déjà rattaché à un seul contrat peut être reconnu sur le même compte bancaire. Un règlement déjà saisi hors espèces peut être lié au lieu d’en créer un autre (à 7 jours près). L’automatisation ne réaffecte jamais une prestation déjà comptabilisée. Les règles historiques de démarrage de l’import restent inchangées.
 
-Si une échéance reste ouverte, cliquez sur **Rattacher un paiement Qonto**. Les associés et administrateurs voient les crédits disponibles du même montant, les plus proches de l’échéance en premier, y compris hors de la fenêtre automatique. Comparez le payeur, la date et la référence avant de confirmer. Une échéance annuelle ou un forfait prépayé se règle **une seule fois**, pas à chaque visite.
+Si une échéance reste ouverte, cliquez sur **Rattacher un paiement Qonto** et recherchez la transaction par payeur, référence, date ou montant. Depuis le **Journal bancaire**, vous pouvez aussi partir du crédit : **Associer à un entretien** → choisissez le client et l’échéance → **Vérifier le rattachement**. Les montants identiques sont présentés en premier ; rien n’est affecté avant confirmation.
+
+Si le montant diffère, vérifiez l’écart affiché et cochez **Solder cette échéance avec le montant réel**. Par exemple, pour 99 € prévus et 95 € reçus, l’échéance est soldée, le CA retient 95 € et le montant initial de 99 € reste visible. Cela ne modifie ni le tarif du contrat ni les autres mois. Le montant d’un règlement manuel compatible est corrigé sur la même écriture (sa date est conservée). Un forfait prépayé se règle une seule fois, pas à chaque visite.
 
 Si Qonto avait créé une prestation ponctuelle non modifiée, choisissez-la puis cliquez sur **Réaffecter ce paiement** : son dossier passe à « Annulée » et le paiement d’origine est déplacé vers l’échéance. Son identifiant, sa date, son montant et le total encaissé ne changent pas. Une prestation déclarée, travaillée ou facturée, un crédit groupé ou un règlement en espèces ne sont pas proposés. Deux règlements déjà comptabilisés ne sont jamais fusionnés silencieusement.
 
-La migration 035 active le rattachement manuel ; son installation ne modifie aucun encaissement historique.
+La migration 035 est le prérequis. La migration `20261215164829_manual_maintenance_settlement.sql` ajoute le choix depuis le journal et les écarts confirmés. Son installation ne rapproche ni ne modifie aucun encaissement historique. En cas d’annulation bancaire, la prévision initiale est restaurée ; un règlement manuel préexistant est conservé à son montant initial.
 
 ## Dépannage
 

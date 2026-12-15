@@ -81,7 +81,7 @@ export function maintenanceBillingState(period: Pick<MaintenanceBillingPeriod, "
 
 export function dueMaintenanceAmount(periods: MaintenanceBillingPeriod[], reference = new Date()) {
   return periods.filter((period) => ["due", "overdue"].includes(maintenanceBillingState(period, reference)))
-    .reduce((sum, period) => sum + period.amount, 0);
+    .reduce((sum, period) => sum + (period.plannedAmount ?? period.amount), 0);
 }
 
 export function maintenanceSchedule(
@@ -142,10 +142,11 @@ export function maintenanceCollectionSummary(periods: MaintenanceBillingPeriod[]
   return periods.reduce((summary, period) => {
     const status = maintenanceBillingState(period, reference);
     if (status === "cancelled") return summary;
-    summary.total += period.amount;
-    if (status === "paid") summary.paid += period.amount;
-    else if (status === "overdue") summary.overdue += period.amount;
-    else summary.upcoming += period.amount;
+    const amount = status === "paid" ? period.amount : period.plannedAmount ?? period.amount;
+    summary.total += amount;
+    if (status === "paid") summary.paid += amount;
+    else if (status === "overdue") summary.overdue += amount;
+    else summary.upcoming += amount;
     return summary;
   }, { total: 0, paid: 0, overdue: 0, upcoming: 0 });
 }

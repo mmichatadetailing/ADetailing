@@ -266,6 +266,8 @@ export interface MaintenanceBillingPeriod extends BaseEntity {
   periodStart: string;
   dueOn: string;
   amount: Money;
+  /** Forecast preserved when a manager settles this period at a different bank amount. */
+  plannedAmount?: Money;
   status: MaintenanceBillingStatus;
   paidAt?: ISODate;
   paymentMethod?: string;

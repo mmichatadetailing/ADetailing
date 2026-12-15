@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Paperclip, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Link2, Paperclip, Plus } from "lucide-react";
 import Link from "next/link";
 import type { JournalLink } from "@/lib/domain/journal-links";
 import { FinanceState } from "./finance-state";
@@ -6,6 +6,7 @@ import { journalState } from "@/lib/domain/finance-presentation";
 import type { BankTransaction } from "@/lib/domain/banking";
 import { formatDate, formatMoney } from "@/lib/utils";
 import { canDeclareService } from "@/lib/domain/qonto-automation";
+import { canPickMaintenance } from "@/lib/domain/maintenance-bank";
 import { Button } from "@/components/ui/button";
 
 function exceptionNote(tx: BankTransaction) {
@@ -17,7 +18,7 @@ function exceptionNote(tx: BankTransaction) {
   return null;
 }
 
-export function BankJournalRow({ tx, postingFrom, destination, onDeclare }: { tx: BankTransaction; postingFrom?: string; destination?: JournalLink; onDeclare?: (tx: BankTransaction) => void }) {
+export function BankJournalRow({ tx, postingFrom, destination, onDeclare, onMaintenance }: { tx: BankTransaction; postingFrom?: string; destination?: JournalLink; onDeclare?: (tx: BankTransaction) => void; onMaintenance?: (tx: BankTransaction) => void }) {
   const credit = tx.side === "credit";
   const Icon = credit ? ArrowDownLeft : ArrowUpRight;
   const title = tx.counterparty || tx.label || "Opération bancaire";
@@ -35,6 +36,7 @@ export function BankJournalRow({ tx, postingFrom, destination, onDeclare }: { tx
     <strong data-tone={credit ? "emerald" : "neutral"} className="col-start-2 self-start text-base tabular-nums text-[var(--tone-color)] sm:col-start-3"><span className="sr-only">{credit ? "Entrée" : "Sortie"} : </span>{credit ? "+" : "−"}{amount}</strong>
     <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2"><FinanceState {...journalState(tx, postingFrom)} />{note && <p className="break-words text-xs leading-5 text-zinc-600">{note}</p>}
       {destination && <Link href={destination.href} className="focus-ring inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold underline decoration-dotted underline-offset-4 hover:decoration-solid sm:ml-auto">{destination.label}</Link>}
+      {onMaintenance && canPickMaintenance(tx) && <Button variant="secondary" size="sm" onClick={() => onMaintenance(tx)}><Link2 className="size-4" aria-hidden="true"/>Associer à un entretien</Button>}
       {!destination && onDeclare && tx.remote_updated_at && canDeclareService(tx) && <Button variant="secondary" size="sm" className="min-h-11 sm:ml-auto" onClick={() => onDeclare(tx)}><Plus className="size-4" aria-hidden="true" />Déclarer une prestation</Button>}
     </div>
   </article>;
