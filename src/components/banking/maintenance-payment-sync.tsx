@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, RefreshCw } from "lucide-react";
+import { Link2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,25 +21,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 const post = (body: object) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-export function SyncMaintenanceButton({ refresh }: {refresh: () => Promise<void>}) {
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const sync = async () => {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try {
-      const result = await request<{busy: boolean; pending: boolean}>(endpoint, post({action: "sync"}));
-      if (result.busy) toast.info("Synchronisation indisponible ou déjà en cours. Vérifiez le journal bancaire.");
-      else if (result.pending) toast.info("Import en cours. Les rapprochements se poursuivront à la prochaine synchronisation.");
-      else toast.success("Synchronisation terminée. Les échéances ont été actualisées.");
-      await refresh().catch(() => toast.warning("Actualisez la page pour voir les derniers paiements."));
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Synchronisation impossible."); }
-    finally { lock.current = false; setBusy(false); }
-  };
-  return <Button size="sm" variant="secondary" disabled={busy} onClick={() => void sync()}><RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} />{busy ? "Synchronisation…" : "Synchroniser Qonto"}</Button>;
-}
 
 export type { MaintenanceLinkTarget } from "@/lib/domain/maintenance-bank";
 

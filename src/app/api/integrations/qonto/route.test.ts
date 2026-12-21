@@ -15,12 +15,49 @@ it("interdit la banque aux employés avant tout accès privilégié", async () =
   mocks.workspace.mockResolvedValue({ role: "employee" });
   expect((await GET(new Request("https://app.test/api/integrations/qonto"))).status).toBe(403);
   expect((await GET(new Request("https://app.test/api/integrations/qonto?maintenancePeriod=10000000-0000-4000-8000-000000000001"))).status).toBe(403);
-  for (const action of ["sync", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service","link_maintenance","settle_maintenance"]) expect((await POST(request({ action }))).status).toBe(403);
+  for (const action of ["sync", "sync_status", "connect", "disconnect", "settings", "reconcile", "reconcile_group", "declare_service","link_maintenance","settle_maintenance"]) expect((await POST(request({ action }))).status).toBe(403);
   expect(mocks.admin).not.toHaveBeenCalled();
   expect(mocks.context).not.toHaveBeenCalled();
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 const installment = "10000000-0000-4000-8000-000000000001";
+const company = "10000000-0000-4000-8000-000000000002";
+const syncRequest = (action = "sync") => request({ action, expectedOrganizationId: company });
+function connected(data: Record<string, unknown> | null) {
+  mocks.workspace.mockResolvedValue({ role: "partner", organizationId: company });
+  const query = { select: () => query, eq: vi.fn(() => query), neq: vi.fn(() => query), maybeSingle: async () => ({ data, error: null }) };
+  mocks.admin.mockReturnValue({ from: () => query });
+  return query;
+}
+it("synchronise uniquement l’entreprise active, même après un changement dans un autre onglet", async () => {
+  const query = connected({ enabled: true });
+  for (const action of ["sync", "sync_status"]) {
+    expect((await POST(request({ action, expectedOrganizationId: installment }))).status).toBe(409);
+    expect((await POST(request({ action, organizationId: installment }))).status).toBe(400);
+  }
+  expect(mocks.admin).not.toHaveBeenCalled();
+  mocks.sync.mockResolvedValue({ busy: false, pending: false });
+  expect(await (await POST(syncRequest())).json()).toEqual({ busy: false, pending: false });
+  expect(query.eq).toHaveBeenCalledWith("organization_id", company);
+  expect(query.neq).toHaveBeenCalledWith("credentials_encrypted", "");
+  expect(mocks.sync).toHaveBeenCalledExactlyOnceWith(expect.anything(), company);
+});
+it.each([[null, "not_connected"], [{ enabled: false }, "paused"]] as const)("n’importe rien si le compte est inactif : %s", async (connection, inactive) => {
+  connected(connection);
+  expect(await (await POST(syncRequest())).json()).toEqual({ inactive });
+  expect(mocks.sync).not.toHaveBeenCalled();
+});
+it("suit le verrou d’un autre import sans redémarrer celui-ci ni annoncer un succès en cas d’erreur", async () => {
+  connected({ enabled: true, lease_until: new Date(Date.now() + 60_000).toISOString() });
+  expect(await (await POST(syncRequest())).json()).toEqual({ busy: true, pending: false });
+  connected({ enabled: true, posting_pending: true });
+  expect(await (await POST(syncRequest("sync_status"))).json()).toEqual({ busy: false, pending: true });
+  connected({ enabled: true, last_synced_at: new Date().toISOString() });
+  expect(await (await POST(syncRequest("sync_status"))).json()).toEqual({ busy: false, pending: false });
+  connected({ enabled: true, last_error: "interrompu" });
+  expect((await POST(syncRequest("sync_status"))).ok).toBe(false);
+  expect(mocks.sync).not.toHaveBeenCalled();
+});
 it("recherche sur tout le journal admissible et ne renvoie que le montant réel et les champs publics", async () => {
   mocks.workspace.mockResolvedValue({role:"partner",organizationId:"org"});
   mocks.rpc.mockResolvedValue({data:{state:"ready",amount:9900,receipt:null,options:[{id:installment,amount_cents:9500,secret:"privé"}]},error:null});

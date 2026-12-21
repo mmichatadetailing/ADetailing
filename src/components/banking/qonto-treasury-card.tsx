@@ -4,20 +4,22 @@ import Link from "next/link";
 import { Landmark, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/workspace-provider";
+import { useQontoSync } from "./qonto-sync-provider";
 import { Card, CardContent } from "@/components/ui/card";
 import type { QontoBalanceFeed } from "@/lib/domain/qonto-balance";
 import { formatMoney } from "@/lib/utils";
 
 const refreshDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 
-export function QontoTreasuryDisplay({ feed, loading, error, demo, onRefresh }: {
-  feed: QontoBalanceFeed | null; loading: boolean; error: string; demo: boolean; onRefresh: () => void;
+export function QontoTreasuryDisplay({ feed, loading, syncing = false, error, demo, onRefresh }: {
+  feed: QontoBalanceFeed | null; loading: boolean; syncing?: boolean; error: string; demo: boolean; onRefresh: () => void;
 }) {
+  const busy = loading || syncing;
   const ready = feed?.state === "ready" ? feed : null;
   const message = demo ? "Disponible en mode connecté" : feed?.state === "paused" ? "Connexion Qonto en pause"
     : feed?.state === "not_connected" ? "Connectez Qonto pour afficher le solde" : feed?.state === "no_accounts" ? "Aucun compte Qonto actif en euros"
       : loading ? "Lecture du solde Qonto…" : "Solde indisponible";
-  return <Card role="region" aria-label="Trésorerie actuelle" aria-busy={loading} data-tone={ready && ready.balance.balanceCents < 0 ? "rose" : "emerald"} className="brand-kpi h-full xl:col-span-3">
+  return <Card role="region" aria-label="Trésorerie actuelle" aria-busy={busy} data-tone={ready && ready.balance.balanceCents < 0 ? "rose" : "emerald"} className="brand-kpi h-full xl:col-span-3">
     <CardContent className="p-4 sm:p-5">
       <div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-zinc-500">Trésorerie actuelle</span><span className="tone-icon grid size-8 shrink-0 place-items-center rounded-full"><Landmark aria-hidden="true" className="size-4" /></span></div>
       <p className="kpi-value mt-3 text-zinc-900 tabular-nums">{ready ? formatMoney(ready.balance.balanceCents) : "—"}</p>
@@ -28,7 +30,9 @@ export function QontoTreasuryDisplay({ feed, loading, error, demo, onRefresh }: 
       </> : <p className="mt-1 text-[11px] leading-5 text-zinc-600" role={loading ? "status" : undefined}>{message}</p>}
       {error && <p role="alert" className="mt-2 text-[11px] leading-5 text-amber-800">{error}{ready ? " Le montant affiché peut avoir changé." : ""}</p>}
       {!demo && <div className="mt-2 flex justify-end">
-        <button type="button" disabled={loading} onClick={onRefresh} aria-label="Actualiser la trésorerie Qonto" className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50"><RefreshCw aria-hidden="true" className={`size-3 ${loading ? "animate-spin" : ""}`} /> Actualiser</button>
+        <button type="button" disabled={busy} aria-busy={busy} onClick={onRefresh} aria-label="Actualiser la trésorerie Qonto et synchroniser les transactions" className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[10px] font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50">
+          <RefreshCw aria-hidden="true" className={`size-3 ${busy ? "animate-spin" : ""}`} />{syncing ? "Synchronisation…" : "Actualiser"}
+        </button>
       </div>}
       {!demo && (feed?.state === "not_connected" || feed?.state === "paused") && <Link className="focus-ring mt-1 inline-block rounded-lg py-1 text-xs font-semibold text-emerald-800 hover:underline" href="/banque#connexion">{feed.state === "paused" ? "Réactiver Qonto" : "Connecter Qonto"}</Link>}
     </CardContent>
@@ -36,6 +40,7 @@ export function QontoTreasuryDisplay({ feed, loading, error, demo, onRefresh }: 
 }
 
 function LiveTreasuryCard({ demo }: { demo: boolean }) {
+  const { syncing, synchronize } = useQontoSync();
   const [feed, setFeed] = useState<QontoBalanceFeed | null>(null);
   const [loading, setLoading] = useState(!demo);
   const [error, setError] = useState("");
@@ -73,7 +78,8 @@ function LiveTreasuryCard({ demo }: { demo: boolean }) {
       activeRequest.current?.abort(); activeRequest.current = null;
     };
   }, [demo, refresh]);
-  return <QontoTreasuryDisplay feed={feed} loading={loading} error={error} demo={demo} onRefresh={() => void refresh()} />;
+  return <QontoTreasuryDisplay feed={feed} loading={loading} syncing={syncing} error={error} demo={demo}
+    onRefresh={() => { void refresh(); void synchronize(); }} />;
 }
 
 export function QontoTreasuryCard() {

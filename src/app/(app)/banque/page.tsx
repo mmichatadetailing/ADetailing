@@ -9,7 +9,8 @@ import { FinanceState } from "@/components/banking/finance-state";
 import { connectionState } from "@/lib/domain/finance-presentation";
 import { journalLinks } from "@/lib/domain/journal-links";
 import { useDemoStore } from "@/lib/demo/store";
-import { Banknote, Settings2, Link2, LoaderCircle, RefreshCw, Clock3, Unplug } from "lucide-react";
+import { Banknote, Settings2, Link2, LoaderCircle, Clock3, Unplug } from "lucide-react";
+import { QontoSyncButton, useQontoSync } from "@/components/banking/qonto-sync-provider";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { useWorkspace } from "@/components/workspace-provider";
@@ -30,7 +31,7 @@ interface BankPayload {
 }
 async function bankRequest(input: Record<string, unknown>) {
   const response = await fetch("/api/integrations/qonto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
-  const payload = await response.json() as { error?: string; pending?: boolean; busy?: boolean; imported?: number; reconciled?: number; kind?: string; interventionId?: string | null };
+  const payload = await response.json() as { error?: string; kind?: string; interventionId?: string | null };
   if (!response.ok) throw new Error(payload.error ?? "L’opération bancaire a échoué.");
   return payload;
 }
@@ -70,6 +71,7 @@ function JournalEntries({transactions, postingFrom, onDeclare, onMaintenance}: {
 
 function BankWorkspacePage() {
   const { mode, workspace, refresh } = useWorkspace();
+  const { syncing, synchronize, revision } = useQontoSync();
   const router = useRouter();
   const [credit, setCredit] = useState<BankTransaction | null>(null);
   const [maintenanceCredit, setMaintenanceCredit] = useState<BankTransaction | null>(null);
@@ -82,7 +84,8 @@ function BankWorkspacePage() {
   const [showSettings, setShowSettings] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const busy = changing || syncing;
   const requestVersion = useRef(0);
   const load = useCallback(async () => {
     if (!allowed) return;
@@ -95,7 +98,7 @@ function BankWorkspacePage() {
       setData(payload); setError("");
     } catch (cause) { if (version === requestVersion.current) setError(cause instanceof Error ? cause.message : "Chargement impossible."); }
   }, [allowed, filter, page, query]);
-  useEffect(() => { const timer = window.setTimeout(() => void load(), 250); return () => { window.clearTimeout(timer); requestVersion.current += 1; }; }, [load]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 250); return () => { window.clearTimeout(timer); requestVersion.current += 1; }; }, [load, revision]);
   useEffect(() => {
     if (!allowed) return;
     const onHash = () => { if (window.location.hash === "#connexion") setShowSettings(true); };
@@ -110,22 +113,17 @@ function BankWorkspacePage() {
     document.addEventListener("visibilitychange", reloadVisible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", reloadVisible); };
   }, [allowed, load]);
-  const sync = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const result = await bankRequest({ action: "sync" });
-      toast.success(result.busy ? "Synchronisation déjà en cours" : result.pending ? "Import en cours : reprise automatique au prochain passage" : "Journal et écritures à jour");
-      await Promise.all([load(), refresh()]);
-    } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Synchronisation impossible."); await load(); }
-    finally { setBusy(false); }
-  };
   const changeConnection = async (input: { action: "settings"; enabled: boolean } | { action: "disconnect" }) => {
     if (busy) return;
-    setBusy(true);
-    try { await bankRequest(input); setDisconnecting(false); await load(); }
+    setChanging(true);
+    try {
+      await bankRequest(input);
+      setDisconnecting(false);
+      await load();
+      if (input.action === "settings" && input.enabled) await synchronize();
+    }
     catch (cause) { toast.error(cause instanceof Error ? cause.message : "Modification impossible."); }
-    finally { setBusy(false); }
+    finally { setChanging(false); }
   };
   const connection = data?.connection;
   return <div className="space-y-6">
@@ -150,9 +148,11 @@ function BankWorkspacePage() {
         {!data.cronConfigured && <p role="alert" className="text-sm text-amber-700">Synchronisation quotidienne inactive.</p>}
         {connection?.last_error && <p role="alert" className="break-words text-sm text-red-600">{connection.last_error}</p>}
         {!connection?.connected ? <Button disabled={busy || !data.configured} onClick={() => setConnecting(true)}><Link2 className="size-4" />Connecter Qonto</Button> :
-          <><button type="button" aria-expanded={showSettings} aria-controls="qonto-settings" className="focus-ring flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-brand-700 hover:underline" onClick={() => setShowSettings(!showSettings)}><Settings2 className="size-4" />Réglages de connexion</button>
+          <><div className="flex flex-wrap items-center gap-3">
+            {connection.enabled && <QontoSyncButton label="Synchroniser maintenant" disabled={changing || !data.configured} />}
+            <button type="button" aria-expanded={showSettings} aria-controls="qonto-settings" className="focus-ring flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-brand-700 hover:underline" onClick={() => setShowSettings(!showSettings)}><Settings2 className="size-4" />Réglages de connexion</button>
+          </div>
           <div id="qonto-settings" hidden={!showSettings}><div className="flex flex-wrap gap-2 border-t border-line pt-3">
-            {connection.enabled && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void sync()}><RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} />Synchroniser maintenant</Button>}
             <Button size="sm" variant="secondary" disabled={busy || !data.configured} onClick={() => setConnecting(true)}><Link2 className="size-4" />Actualiser les identifiants</Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => void changeConnection({action:"settings",enabled:!connection.enabled})}>{connection.enabled ? "Mettre en pause" : "Reprendre"}</Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDisconnecting(true)}><Unplug className="size-4" />Déconnecter</Button>
@@ -176,7 +176,7 @@ function BankWorkspacePage() {
         await Promise.all([load(), refresh()]);
         if (result.interventionId) router.push("/prestations?intervention=" + encodeURIComponent(result.interventionId));
       }} />}
-    <Modal open={connecting} onClose={() => setConnecting(false)} title="Connexion Qonto">{connecting && <ConnectForm onCancel={() => setConnecting(false)} onConnected={async () => { setConnecting(false); await load(); await sync(); }} />}</Modal>
+    <Modal open={connecting} onClose={() => setConnecting(false)} title="Connexion Qonto">{connecting && <ConnectForm onCancel={() => setConnecting(false)} onConnected={async () => { setConnecting(false); await load(); await synchronize(); }} />}</Modal>
     <Modal open={disconnecting} onClose={() => setDisconnecting(false)} title="Déconnecter Qonto ?"><p className="text-sm text-zinc-600">Les identifiants seront effacés. L’historique et les écritures seront conservés.</p><div className="mt-4 flex justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setDisconnecting(false)}>Annuler</Button><Button variant="danger" disabled={busy} onClick={() => void changeConnection({action:"disconnect"})}>Déconnecter</Button></div></Modal>
   </div>;
 }

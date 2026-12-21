@@ -20,7 +20,8 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { FinanceState } from "@/components/banking/finance-state";
-import { MaintenancePaymentPicker, SyncMaintenanceButton, type MaintenanceLinkTarget } from "@/components/banking/maintenance-payment-sync";
+import { MaintenancePaymentPicker, type MaintenanceLinkTarget } from "@/components/banking/maintenance-payment-sync";
+import { QontoSyncButton } from "@/components/banking/qonto-sync-provider";
 import { useFinanceAnchor } from "@/components/banking/use-finance-anchor";
 import { PageHeader } from "@/components/page-header";
 import { useWorkspace } from "@/components/workspace-provider";
@@ -419,7 +420,7 @@ export default function EntretiensPage() {
       </section>
 
       <Card>
-        <CardHeader className="flex-wrap gap-3"><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-emerald-600" /> Échéancier des paiements</h2><div className="flex flex-wrap items-center gap-4">{mode === "supabase" && canManage && <SyncMaintenanceButton refresh={refresh} />}<div className="text-right"><p className="text-lg font-extrabold text-emerald-700">{formatMoney(collection.paid)}</p><p className="text-[10px] text-zinc-500">encaissé</p></div></div></CardHeader>
+        <CardHeader className="flex-wrap gap-3"><h2 className="flex items-center gap-2 font-bold"><Banknote className="size-4 text-emerald-600" /> Échéancier des paiements</h2><div className="flex flex-wrap items-center gap-4">{mode === "supabase" && canManage && <QontoSyncButton />}<div className="text-right"><p className="text-lg font-extrabold text-emerald-700">{formatMoney(collection.paid)}</p><p className="text-[10px] text-zinc-500">encaissé</p></div></div></CardHeader>
         <CardContent>
           <ul aria-label="Échéances des contrats" className="divide-y divide-line">
             {[...visibleBillingPeriods].sort((a, b) => b.dueOn.localeCompare(a.dueOn)).map((period) => {

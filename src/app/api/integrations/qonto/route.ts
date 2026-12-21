@@ -17,7 +17,8 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("connect"), login: z.string().trim().min(2).max(200).regex(/^[a-zA-Z0-9_-]+$/), secret: z.string().trim().min(8).max(500).regex(/^[^\r\n:]+$/), importSince: z.iso.date() }).strict(),
-  z.object({ action: z.literal("sync") }),
+  z.object({ action: z.literal("sync"), expectedOrganizationId: z.uuid().optional() }).strict(),
+  z.object({ action: z.literal("sync_status"), expectedOrganizationId: z.uuid() }).strict(),
   z.object({ action: z.literal("link_maintenance"), periodId: z.uuid(), transactionId: z.uuid(),
     expectedAmount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     expectedSettledAt: z.iso.datetime({ offset: true }), expectedVersion: z.iso.datetime({ offset: true }),
@@ -112,8 +113,30 @@ export async function POST(request: Request) {
       if (data?.state !== "linked") return NextResponse.json({ error: "Aucun rapprochement confirmé." }, { status: 409 });
       return NextResponse.json({ state: "linked" });
     }
+    if (input.action === "sync" || input.action === "sync_status") {
+      // The session is authoritative, even if another tab switched companies.
+      if (input.expectedOrganizationId && input.expectedOrganizationId !== workspace.organizationId) {
+        return NextResponse.json({ error: "L’entreprise active a changé. Actualisez la page." }, { status: 409 });
+      }
+      const admin = createSupabaseAdminClient();
+      const { data: connection, error } = await admin.from("qonto_connections")
+        .select("enabled,lease_until,window_to,posting_pending,last_error,last_synced_at")
+        .eq("organization_id", workspace.organizationId).neq("credentials_encrypted", "").maybeSingle();
+      if (error) throw new Error("État de la connexion Qonto indisponible.");
+      if (!connection?.enabled) return NextResponse.json({ inactive: connection ? "paused" : "not_connected" });
+      if (connection.lease_until && Date.parse(connection.lease_until) > Date.now()) {
+        return NextResponse.json({ busy: true, pending: false });
+      }
+      // A second tab or the scheduled task can own the lease. Observe it
+      // without starting another import once it has finished.
+      if (input.action === "sync_status") {
+        if (connection.last_error) throw new Error("Synchronisation Qonto interrompue. Consultez le journal bancaire.");
+        const pending = Boolean(connection.window_to || connection.posting_pending || !connection.last_synced_at || connection.lease_until);
+        return NextResponse.json({ busy: false, pending });
+      }
+      return NextResponse.json(await syncQonto(admin, workspace.organizationId));
+    }
     const admin = createSupabaseAdminClient();
-    if (input.action === "sync") return NextResponse.json(await syncQonto(admin, workspace.organizationId));
     if (input.action === "declare_service") return NextResponse.json(await declareQontoService(admin, workspace.organizationId, workspace.user.id, input));
     if (input.action === "connect") {
       if (tokenEncryptionKeyStatus() !== "valid") throw new Error("Configurez OAUTH_TOKEN_ENCRYPTION_KEY dans Vercel avant de connecter Qonto.");

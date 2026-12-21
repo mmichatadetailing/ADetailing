@@ -140,7 +140,9 @@ les devises étrangères et les comptes bancaires externes ne sont pas inclus.
 
 Le solde est relu à l’ouverture du dashboard, toutes les deux minutes tant que
 l’onglet est visible, et au retour sur l’onglet après au moins 30 secondes depuis
-la dernière tentative. Le bouton **Actualiser** permet de le relire immédiatement.
+la dernière tentative. Le bouton **Actualiser** relit immédiatement le solde
+et lance aussi la synchronisation des transactions. Les lectures périodiques
+du solde ne relancent pas l’import.
 La date affichée est celle de la consultation réussie de Qonto. En cas d’échec,
 le dernier solde reste visible avec un avertissement ; une donnée absente n’est
 jamais remplacée par zéro. Une connexion en pause n’est pas interrogée.
@@ -204,7 +206,20 @@ Administration : après avoir vérifié l’entreprise, les identifiants, les mo
 
 ## 7. Activer et contrôler la synchronisation automatique
 
-Le fichier `vercel.json` enregistre une tâche quotidienne à **04:00 UTC**, soit
+À l’ouverture de l’application, quelle que soit la page, un associé ou un
+administrateur déclenche l’import Qonto de son entreprise en arrière-plan.
+Il reprend aussi au retour après une minute en arrière-plan ou au rétablissement
+du réseau. Changer de page ne relance pas l’import. Une connexion en pause ou
+déconnectée n’interroge pas Qonto.
+
+Pour le lancer à tout moment : **Journal bancaire → Synchroniser maintenant**,
+**Dashboard → Trésorerie actuelle → Actualiser** ou **Entretiens mensuels →
+Échéancier des paiements → Synchroniser Qonto**. Ces commandes partagent le
+même traitement. Si une autre session synchronise déjà, l’application suit
+son avancement sans doubler l’import. Les gros historiques sont repris par
+lots, jusqu’à six passages par ouverture ou par clic en premier plan.
+
+En complément, le fichier `vercel.json` enregistre une tâche quotidienne à **04:00 UTC**, soit
 environ 05:00 en hiver et 06:00 en été en France métropolitaine.
 
 1. Dans Vercel, ouvrez **Settings → Cron Jobs**.
@@ -232,7 +247,7 @@ Un débit ou un crédit corrigé ou annulé dans Qonto invalide son écriture au
 
 ## Paiements des entretiens mensuels
 
-L’import quotidien (04 h UTC), ou **Entretiens mensuels → Échéancier des paiements → Synchroniser Qonto**, rapproche les crédits terminés en euros. Il faut un montant exact, un client identifiable et une seule échéance compatible à 14 jours près. Un payeur tiers déjà rattaché à un seul contrat peut être reconnu sur le même compte bancaire. Un règlement déjà saisi hors espèces peut être lié au lieu d’en créer un autre (à 7 jours près). L’automatisation ne réaffecte jamais une prestation déjà comptabilisée. Les règles historiques de démarrage de l’import restent inchangées.
+Chaque synchronisation (ouverture, clic ou tâche quotidienne) rapproche les crédits terminés en euros. Il faut un montant exact, un client identifiable et une seule échéance compatible à 14 jours près. Un payeur tiers déjà rattaché à un seul contrat peut être reconnu sur le même compte bancaire. Un règlement déjà saisi hors espèces peut être lié au lieu d’en créer un autre (à 7 jours près). L’automatisation ne réaffecte jamais une prestation déjà comptabilisée. Les règles historiques de démarrage de l’import restent inchangées.
 
 Si une échéance reste ouverte, cliquez sur **Rattacher un paiement Qonto** et recherchez la transaction par payeur, référence, date ou montant. Depuis le **Journal bancaire**, vous pouvez aussi partir du crédit : **Associer à un entretien** → choisissez le client et l’échéance → **Vérifier le rattachement**. Les montants identiques sont présentés en premier ; rien n’est affecté avant confirmation.
 
