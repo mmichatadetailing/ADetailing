@@ -3,6 +3,7 @@ export type AccentTone = "blue" | "emerald" | "amber" | "violet" | "teal" | "ros
 const sectionTones: Record<string, AccentTone> = {
   dashboard: "blue",
   planning: "blue",
+  terrain: "teal",
   pilotage: "blue",
   prestations: "amber",
   catalogue: "amber",

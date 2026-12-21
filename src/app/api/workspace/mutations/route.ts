@@ -94,14 +94,14 @@ const mutationSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("updatePlanningEvent"), eventId: z.uuid(), ...planningEventMutationFields }),
   z.object({ action: z.literal("removePlanningEvent"), eventId: z.uuid() }),
   z.object({ action: z.literal("removeIntervention"), interventionId: z.uuid() }),
-  z.object({ action: z.literal("setInterventionStatus"), interventionId: z.uuid(), status: z.enum(interventionStatuses) }),
+  z.object({ action: z.literal("setInterventionStatus"), interventionId: z.uuid(), status: z.enum(interventionStatuses), expectedStatus: z.enum(interventionStatuses).optional() }),
   z.object({
     action: z.literal("updateIntervention"), interventionId: z.uuid(), clientId: z.uuid(), vehicleId: z.uuid().optional(), vehicleFormat: z.enum(["Citadine", "Berline", "SUV", "Monospace", "4x4", "Fourgon", "Autre"]).optional(), title: z.string().trim().min(2).max(160), status: z.enum(interventionStatuses), startAt: z.iso.datetime().nullable().optional(), plannedDurationMinutes: z.number().int().min(15).max(1440), address: z.string().trim().max(300), notes: z.string().trim().max(3000).nullable().optional(),
     workers: z.array(z.object({ memberId: z.uuid(), plannedMinutes: z.number().int().min(0).max(1440) })).min(1).max(12).refine((workers) => new Set(workers.map((worker) => worker.memberId)).size === workers.length),
     items: z.array(z.object({ id: z.uuid().optional(), serviceId: z.uuid().nullable().optional(), label: z.string().trim().min(2).max(200), quantity: z.number().positive().max(100), revenueAllocated: z.number().int().min(0) })).min(1).max(30),
   }),
-  z.object({ action: z.literal("completeIntervention"), interventionId: z.uuid(), actualDurationMinutes: z.number().int().min(0), productCost: z.number().int().min(0), travelCost: z.number().int().min(0), otherDirectCosts: z.number().int().min(0), workerMinutes: z.record(z.string(), z.number().int().min(0)) }),
-  z.object({ action: z.literal("incrementChecklist"), interventionId: z.uuid() }),
+  z.object({ action: z.literal("completeIntervention"), interventionId: z.uuid(), expectedStatus: z.literal("in_progress").optional(), actualDurationMinutes: z.number().int().min(0), productCost: z.number().int().min(0), travelCost: z.number().int().min(0), otherDirectCosts: z.number().int().min(0), workerMinutes: z.record(z.string(), z.number().int().min(0)) }),
+  z.object({ action: z.literal("incrementChecklist"), interventionId: z.uuid(), expectedItemId: z.uuid().optional() }),
   z.object({ action: z.literal("addService"), serviceId: z.uuid().optional(), ...serviceMutationFields }),
   z.object({ action: z.literal("updateService"), serviceId: z.uuid(), ...serviceMutationFields }),
   z.object({ action: z.literal("duplicateService"), serviceId: z.uuid(), copyId: z.uuid().optional() }),
@@ -382,8 +382,11 @@ export async function POST(request: Request) {
     }
 
     if (input.action === "setInterventionStatus") {
-      const { error } = await supabase.from("interventions").update({ status: input.status }).eq("organization_id", organizationId).eq("id", input.interventionId);
+      const update = supabase.from("interventions").update({ status: input.status }).eq("organization_id", organizationId).eq("id", input.interventionId);
+      if (input.expectedStatus) update.eq("status", input.expectedStatus).is("archived_at", null);
+      const { error, data } = await update.select("id").maybeSingle();
       ensureNoError(error);
+      if (!data) return NextResponse.json({ error: "La prestation a changé. Vérifiez son statut avant de continuer." }, { status: 409 });
     }
 
     if (input.action === "updateIntervention") {
@@ -431,8 +434,13 @@ export async function POST(request: Request) {
     }
 
     if (input.action === "completeIntervention") {
-      const { error } = await supabase.from("interventions").update({ status: "completed", actual_duration_minutes: input.actualDurationMinutes, product_cost_cents: input.productCost, travel_cost_cents: input.travelCost, other_direct_costs_cents: input.otherDirectCosts }).eq("organization_id", organizationId).eq("id", input.interventionId);
+      // On the road we only record time: never overwrite costs edited at the office.
+      const costs = input.expectedStatus ? {} : { product_cost_cents: input.productCost, travel_cost_cents: input.travelCost, other_direct_costs_cents: input.otherDirectCosts };
+      const update = supabase.from("interventions").update({ status: "completed", actual_duration_minutes: input.actualDurationMinutes, ...costs }).eq("organization_id", organizationId).eq("id", input.interventionId);
+      if (input.expectedStatus) update.eq("status", input.expectedStatus).is("archived_at", null);
+      const { error, data } = await update.select("id").maybeSingle();
       ensureNoError(error);
+      if (!data) return NextResponse.json({ error: "Cette prestation n’est plus en cours. Vérifiez sa fiche." }, { status: 409 });
       const members = await resolveTeamMembers(supabase, organizationId, Object.keys(input.workerMinutes));
       for (const [memberId, actualMinutes] of Object.entries(input.workerMinutes)) {
         const member = members.get(memberId)!;
@@ -445,10 +453,11 @@ export async function POST(request: Request) {
     }
 
     if (input.action === "incrementChecklist") {
-      const { data: item, error: readError } = await supabase.from("intervention_checklist_items").select("id").eq("organization_id", organizationId).eq("intervention_id", input.interventionId).eq("completed", false).order("display_order").limit(1).maybeSingle();
+      const { data: item, error: readError } = await supabase.from("intervention_checklist_items").select("id").eq("organization_id", organizationId).eq("intervention_id", input.interventionId).eq("completed", false).order("display_order").order("id").limit(1).maybeSingle();
       ensureNoError(readError);
+      if (input.expectedItemId && input.expectedItemId !== item?.id) return NextResponse.json({ error: "La liste des tâches a changé. Vérifiez la tâche suivante." }, { status: 409 });
       if (item) {
-        const { error } = await supabase.from("intervention_checklist_items").update({ completed: true, completed_at: new Date().toISOString(), completed_by: userId }).eq("id", item.id);
+        const { error } = await supabase.from("intervention_checklist_items").update({ completed: true, completed_at: new Date().toISOString(), completed_by: userId }).eq("id", item.id).eq("completed", false);
         ensureNoError(error);
       }
     }

@@ -30,6 +30,9 @@ export function queueWorkspaceMutation(mutation: WorkspaceMutation) {
   if (!handler) return;
   const activeHandler = handler;
   pending += 1;
-  queue = queue.then(() => activeHandler(mutation)).catch(() => undefined).finally(() => { pending -= 1; notify(); });
+  // Keep the shared queue alive after failures, but let a caller await its own write.
+  const saved = queue.then(() => activeHandler(mutation)).then(() => true, () => false);
+  queue = saved.then(() => { pending -= 1; notify(); });
   notify();
+  return saved;
 }
