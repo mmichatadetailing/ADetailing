@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, BookOpen, Scale, type LucideIcon } from "lucide-react";
 import { FinanceState } from "./finance-state";
+import { useQontoSync } from "./qonto-sync-provider";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useWorkspace } from "@/components/workspace-provider";
@@ -48,6 +49,7 @@ function ActivityMetric({ label, value, detail, tone, icon: Icon, lead = false, 
 }
 
 function PeriodResult({ period, label, demo, dashboard }: ResultProps & { demo: boolean }) {
+  const { revision } = useQontoSync();
   const payments = useDemoStore((state) => state.payments);
   const expenses = useDemoStore((state) => state.expenses);
   const [response, setResponse] = useState<{ period: string; report: Report | null; error: boolean } | null>(null);
@@ -76,7 +78,7 @@ function PeriodResult({ period, label, demo, dashboard }: ResultProps & { demo: 
     window.addEventListener("focus", read);
     const timer = window.setInterval(read, 120_000);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", read); };
-  }, [period, demo]);
+  }, [period, demo, revision]);
   const start = period.length === 4 ? period + "-01-01" : period + "-01";
   const beforeImport = report?.importSince && period < report.importSince.slice(0,period.length);
   const summary = !error && !beforeImport && report?.syncedAt ? report.summary : null;
