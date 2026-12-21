@@ -235,6 +235,7 @@ export interface Intervention extends BaseEntity {
   address: string;
   checklistDone: number;
   checklistTotal: number;
+  nextChecklistItem?: { id: string; label: string };
   depositAmount: Money;
   notes?: string;
 }

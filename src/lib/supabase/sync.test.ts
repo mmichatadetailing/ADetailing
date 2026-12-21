@@ -19,8 +19,10 @@ it("continue après un échec et libère l’état en cours", async () => {
     calls.push(mutation.action);
     if (mutation.action === "fail") throw new Error("Erreur attendue");
   });
-  queueWorkspaceMutation({ action: "fail" });
-  queueWorkspaceMutation({ action: "next" });
+  const failed = queueWorkspaceMutation({ action: "fail" });
+  const next = queueWorkspaceMutation({ action: "next" });
+  expect(await failed).toBe(false);
+  expect(await next).toBe(true);
   await waitForWorkspaceMutations();
   expect(calls).toEqual(["fail", "next"]);
   expect(hasPendingWorkspaceMutations()).toBe(false);

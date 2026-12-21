@@ -14,9 +14,11 @@ import {
   Inbox,
   Menu,
   MessageSquareText,
+  Navigation2,
   PanelLeftClose,
   PanelLeftOpen,
   Repeat2,
+  Route,
   LogOut,
   Settings,
   Sparkles,
@@ -45,6 +47,7 @@ const groups = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: Gauge },
       { href: "/planning", label: "Planning", icon: CalendarDays },
+      { href: "/terrain", label: "Mode terrain", icon: Navigation2 },
       { href: "/inbox", label: "Boîte de réception", icon: Inbox },
     ],
   },
@@ -117,6 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { mode, workspace, switchOrganization, signOut } = useWorkspace();
   const pathname = usePathname();
   const displayName = workspace ? `${workspace.firstName} ${workspace.lastName}`.trim() : "Melvyn";
+  const fieldMode = pathname === "/terrain";
   const initials = workspace ? `${workspace.firstName[0] ?? ""}${workspace.lastName[0] ?? ""}`.toUpperCase() : "MM";
   useEffect(() => {
     if (!menuOpen) return;
@@ -183,12 +187,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Button ref={desktopToggleRef} variant="ghost" size="icon" className="hidden shrink-0 lg:inline-flex" aria-label={sidebarAction} title={sidebarAction} aria-expanded={!collapsed} aria-controls="desktop-sidebar" onClick={() => { setAccountOpen(false); toggle(); }}>
             {collapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
           </Button>
-          <GlobalSearch />
+          {fieldMode && (
+            <a href="#tournee" className="focus-ring flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-[var(--tone-color)] lg:hidden">
+              <Route className="size-5" /> Tournée
+            </a>
+          )}
+          {fieldMode ? <div className="hidden lg:contents"><GlobalSearch /></div> : <GlobalSearch />}
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <ThemeToggle />
-            <DataExport compact />
+            {fieldMode ? <div className="hidden lg:contents"><DataExport compact /></div> : <DataExport compact />}
             <Link href="/inbox" className="focus-ring icon-interactive grid size-10 place-items-center rounded-xl text-zinc-500" aria-label="Boîte de réception"><MessageSquareText className="size-[18px] transition-transform duration-200" /></Link>
-            <GlobalAdd />
+            {fieldMode ? <div className="hidden lg:contents"><GlobalAdd /></div> : <GlobalAdd />}
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1560px] scroll-mt-24 px-4 py-6 pb-24 outline-none sm:px-6 sm:py-8 lg:px-8 lg:pb-10">{children}</main>
@@ -198,7 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {[
           { href: "/dashboard", label: "Accueil", icon: Gauge },
           { href: "/planning", label: "Planning", icon: CalendarDays },
-          { href: "/clients", label: "Clients", icon: ContactRound },
+          { href: "/terrain", label: "Terrain", icon: Navigation2 },
           { href: "/prestations", label: "Prestations", icon: Sparkles },
           { href: "/finances", label: "Finances", icon: CircleDollarSign },
         ].map((item) => { const active = pathname === item.href || pathname.startsWith(`${item.href}/`); return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} data-tone={sectionTone(item.href)} className="mobile-nav-link focus-ring row-interactive group my-1 flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-bold text-zinc-500"><item.icon className="size-[18px] transition-transform duration-200 group-hover:-translate-y-0.5" />{item.label}</Link>; })}

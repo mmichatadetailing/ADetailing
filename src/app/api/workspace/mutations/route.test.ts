@@ -12,6 +12,7 @@ beforeEach(() => {
 
 function query(data: unknown) {
   return Object.assign(Promise.resolve({ data, error: null }), {
+    update: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), insert: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), single: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockReturnThis(),
   });
@@ -30,6 +31,32 @@ it("rejette une écriture envoyée depuis une entreprise qui n’est plus active
 
 const entityId = "9ab3b420-1829-40fb-887b-5bb2373cfc4b";
 const optimisticId = "0dd4b2fd-855f-421b-8ca4-890b7b04f9ad";
+it("ne valide pas la tâche suivante si un autre appareil a déjà coché celle affichée", async () => {
+  const next = query({ id: entityId });
+  mocks.from.mockReturnValueOnce(next);
+  const response = await POST(new Request("https://app.test/api/workspace/mutations", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "incrementChecklist", interventionId: entityId, expectedItemId: optimisticId }),
+  }));
+  expect(response.status).toBe(409);
+  expect(next.update).not.toHaveBeenCalled();
+  expect(mocks.from).toHaveBeenCalledTimes(1);
+});
+it.each([
+  { action: "setInterventionStatus", expectedStatus: "confirmed", status: "in_progress" },
+  { action: "completeIntervention", expectedStatus: "in_progress", actualDurationMinutes: 45, productCost: 0, travelCost: 0, otherDirectCosts: 0, workerMinutes: {} },
+])("ne force pas $action si le planning a changé pendant le trajet", async input => {
+  const changed = query(null);
+  mocks.from.mockReturnValueOnce(changed);
+  const response = await POST(new Request("https://app.test/api/workspace/mutations", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, interventionId: entityId }),
+  }));
+  expect(response.status).toBe(409);
+  expect(changed.eq).toHaveBeenCalledWith("status", input.expectedStatus);
+  expect(changed.is).toHaveBeenCalledWith("archived_at", null);
+  expect(changed.update.mock.calls[0]?.[0]).not.toHaveProperty("product_cost_cents");
+  expect(mocks.from).toHaveBeenCalledTimes(1);
+});
 it.each([
   {
     action: "addPayment", input: { paymentId: optimisticId, invoiceId: entityId, amount: 10000, method: "Virement", paidAt: "2026-01-01T10:00:00Z" },

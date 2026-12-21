@@ -3,7 +3,7 @@
 import {
   AlertTriangle,
   CalendarCheck2,
-  Camera,
+  Navigation2,
   CheckCircle2,
   CircleDollarSign,
   Clock3,
@@ -23,6 +23,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/avatar";
+import { VisitPhotos } from "@/components/field/visit-photos";
 import { FinanceState } from "@/components/banking/finance-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -67,10 +68,8 @@ export function InterventionDetail({ interventionId, startEditing = false, onDir
   const { mode, workspace } = useWorkspace();
   const canManage = mode === "demo" || Boolean(workspace?.canManageBusiness);
   const current = data.interventions.find((item) => item.id === interventionId);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(startEditing && canManage);
-  const [photos, setPhotos] = useState<Array<{ name: string; size: number }>>([]);
   const initialDate = localDateParts(current?.startAt);
   const [title, setTitle] = useState(current?.title ?? "");
   const [clientId, setClientId] = useState(current?.clientId ?? "");
@@ -325,6 +324,11 @@ export function InterventionDetail({ interventionId, startEditing = false, onDir
 
   return (
     <div className="intervention-detail space-y-5 text-content">
+      {!editing && current.startAt && !workflow.isCancelled && current.status !== "to_schedule" &&
+        (canManage || current.workers.some(worker => worker.memberId === workspace?.userId)) &&
+        <Link href={"/terrain?intervention=" + encodeURIComponent(current.id)} className={buttonVariants({ variant: "secondary", className: "min-h-12 w-full sm:w-auto" })}>
+          <Navigation2 className="size-4" /> Ouvrir en mode terrain
+        </Link>}
       <div className="overflow-x-auto pb-1">
         <div className="intervention-workflow grid min-w-[520px] grid-cols-3 gap-2">
           {workflow.steps.map((step, index) => {
@@ -421,7 +425,7 @@ export function InterventionDetail({ interventionId, startEditing = false, onDir
         )}
       </section>
 
-      <section className="rounded-2xl border border-contrast/[0.08] bg-ink-900 p-4 shadow-[0_8px_28px_rgba(47,40,72,.07)]"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="flex items-center gap-2 text-sm font-bold"><Camera className="size-4 text-sky-600" /> Photos de la prestation</p></div><Button size="sm" variant="secondary" onClick={() => photoInputRef.current?.click()}><Plus className="size-3.5" /> Ajouter des photos</Button></div><input ref={photoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const next = Array.from(event.target.files ?? []).map((file) => ({ name: file.name, size: file.size })); if (next.length) { setPhotos((value) => [...value, ...next]); toast.success(`${next.length} photo(s) sélectionnée(s)`); } event.target.value = ""; }} />{photos.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{photos.map((photo, index) => <Badge key={`${photo.name}-${index}`}>{photo.name} · {Math.max(1, Math.round(photo.size / 1024))} Ko</Badge>)}</div>}</section>
+      <VisitPhotos job={current} />
 
       <div className="flex flex-wrap gap-2">{client?.phone && <a href={`tel:${client.phone}`} className={buttonVariants({ variant: "secondary" })}><Phone className="size-4" /> Appeler</a>}{current.address && <a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(current.address)}`} className={buttonVariants({ variant: "secondary" })}><MapPin className="size-4" /> Itinéraire <ExternalLink className="size-3" /></a>}<Link href="/planning" className={buttonVariants({ variant: "ghost" })}><Clock3 className="size-4" /> Voir dans le planning</Link></div>
     </div>
